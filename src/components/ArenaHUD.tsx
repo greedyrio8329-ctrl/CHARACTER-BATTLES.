@@ -6,9 +6,10 @@ import { PixelIcon } from './PixelIcon';
 
 interface Props {
   hud: BattleHudSnapshot;
+  showCombatText?: boolean;
 }
 
-export const ArenaHUD: React.FC<Props> = ({ hud }) => {
+export const ArenaHUD: React.FC<Props> = ({ hud, showCombatText = false }) => {
   const isDuel = hud.fighters.length === 2;
   const p1 = hud.fighters[0];
   const p2 = hud.fighters[1];
@@ -174,8 +175,8 @@ export const ArenaHUD: React.FC<Props> = ({ hud }) => {
         </div>
       )}
 
-      {/* Dramatic Anime Cut-In Banner! */}
-      {hud.banner && (
+      {/* Dramatic Anime Cut-In Banner (off by default to keep fighters unobstructed) */}
+      {showCombatText && hud.banner && (
         <div
           className="anime-banner"
           style={{

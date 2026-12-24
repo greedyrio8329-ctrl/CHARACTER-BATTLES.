@@ -66,6 +66,7 @@ export function App() {
   const [volume, setVolume] = useState(0.7);
   const [showSfxLab, setShowSfxLab] = useState(false);
   const [showLog, setShowLog] = useState(false);
+  const [showCombatText, setShowCombatText] = useState(false);
   const battleRef = useRef<BattleCanvasHandle>(null);
 
   const toggleMute = () => {
@@ -504,6 +505,13 @@ export function App() {
               </div>
               <div className="battle-top-actions">
                 <button
+                  className={`px-btn sm ${showCombatText ? 'active-cyan' : ''}`}
+                  onClick={() => setShowCombatText((v) => !v)}
+                  title="Toggle center banners, cut-ins, and floating damage/callout text"
+                >
+                  <span>{showCombatText ? 'TEXT ON' : 'TEXT OFF'}</span>
+                </button>
+                <button
                   className={`px-btn sm ${showLog ? 'active-cyan' : ''}`}
                   onClick={() => setShowLog((v) => !v)}
                   title="Toggle Battle Commentary Overlay"
@@ -528,10 +536,11 @@ export function App() {
                   <BattleCanvas
                     ref={battleRef}
                     config={matchConfig}
+                    showCombatText={showCombatText}
                     onHudUpdate={setHud}
                     onMatchComplete={handleMatchComplete}
                   />
-                  {hud && <ArenaHUD hud={hud} />}
+                  {hud && <ArenaHUD hud={hud} showCombatText={showCombatText} />}
 
                   {showLog && (
                     <div className="commentary-drawer">

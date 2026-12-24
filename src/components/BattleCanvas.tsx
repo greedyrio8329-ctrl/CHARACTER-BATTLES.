@@ -11,20 +11,24 @@ export interface BattleCanvasHandle {
   swapArena: (arenaId: ArenaId) => void;
   crownWinner: (uid: string) => void;
   setManualControl: (enabled: boolean) => void;
+  setShowCombatText: (enabled: boolean) => void;
   rematch: () => void;
 }
 
 interface Props {
   config: MatchConfig;
+  showCombatText?: boolean;
   onHudUpdate: (snap: BattleHudSnapshot) => void;
   onMatchComplete: (summary: BattleResultSummary) => void;
 }
 
 export const BattleCanvas = React.forwardRef<BattleCanvasHandle, Props>(
-  ({ config, onHudUpdate, onMatchComplete }, ref) => {
+  ({ config, showCombatText = false, onHudUpdate, onMatchComplete }, ref) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const engineRef = useRef<BattleEngine | null>(null);
+    const showCombatTextRef = useRef(showCombatText);
+    showCombatTextRef.current = showCombatText;
 
     useImperativeHandle(ref, () => ({
       setPaused: (p) => engineRef.current?.setPaused(p),
@@ -34,8 +38,13 @@ export const BattleCanvas = React.forwardRef<BattleCanvasHandle, Props>(
       swapArena: (id) => engineRef.current?.swapArena(id),
       crownWinner: (uid) => engineRef.current?.crownWinner(uid),
       setManualControl: (e) => engineRef.current?.setManualControl(e),
+      setShowCombatText: (e) => engineRef.current?.setShowCombatText(e),
       rematch: () => engineRef.current?.rematch(),
     }));
+
+    useEffect(() => {
+      engineRef.current?.setShowCombatText(showCombatText);
+    }, [showCombatText]);
 
     useEffect(() => {
       const canvas = canvasRef.current;
@@ -58,6 +67,7 @@ export const BattleCanvas = React.forwardRef<BattleCanvasHandle, Props>(
       if (containerRef.current) ro.observe(containerRef.current);
 
       const engine = new BattleEngine(canvas, config, onHudUpdate, onMatchComplete);
+      engine.setShowCombatText(showCombatTextRef.current);
       engineRef.current = engine;
       engine.start();
 

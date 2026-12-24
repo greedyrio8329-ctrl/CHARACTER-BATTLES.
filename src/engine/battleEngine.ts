@@ -344,6 +344,7 @@ export class BattleEngine {
   private arenaId: ArenaId;
   private onHudUpdate: (snap: BattleHudSnapshot) => void;
   private onMatchComplete: (summary: BattleResultSummary) => void;
+  private showCombatText = false;
 
   private rafId: number | null = null;
   private lastFrameTs = 0;
@@ -538,6 +539,14 @@ export class BattleEngine {
       'info'
     );
     this.emitHud(true);
+  }
+
+  public setShowCombatText(enabled: boolean): void {
+    this.showCombatText = enabled;
+    if (!enabled) {
+      this.floatingTexts = [];
+      this.cutIn = null;
+    }
   }
 
   public swapArena(arenaId: ArenaId): void {
@@ -3192,6 +3201,7 @@ export class BattleEngine {
   }
 
   private spawnText(x: number, y: number, z: number, text: string, color: string, scale = 1): void {
+    if (!this.showCombatText) return;
     this.floatingTexts.push({ x, y, z, vy: 42, text, color, scale, life: 0.85, maxLife: 0.85 });
   }
 
@@ -3680,19 +3690,21 @@ export class BattleEngine {
       bctx.restore();
     }
 
-    // Floating damage numbers & callouts!
-    for (const t of this.floatingTexts) {
-      const p = project(t.x, t.y, t.z);
-      bctx.save();
-      bctx.globalAlpha = Math.min(1, t.life * 2.2);
-      bctx.font = `bold ${Math.round(11 * t.scale)}px "Press Start 2P", monospace`;
-      bctx.textAlign = 'center';
-      bctx.lineWidth = 3;
-      bctx.strokeStyle = '#09090b';
-      bctx.strokeText(t.text, Math.round(p.sx), Math.round(p.sy));
-      bctx.fillStyle = t.color;
-      bctx.fillText(t.text, Math.round(p.sx), Math.round(p.sy));
-      bctx.restore();
+    // Floating damage numbers & callouts (off by default to keep fighters unobstructed)
+    if (this.showCombatText) {
+      for (const t of this.floatingTexts) {
+        const p = project(t.x, t.y, t.z);
+        bctx.save();
+        bctx.globalAlpha = Math.min(1, t.life * 2.2);
+        bctx.font = `bold ${Math.round(11 * t.scale)}px "Press Start 2P", monospace`;
+        bctx.textAlign = 'center';
+        bctx.lineWidth = 3;
+        bctx.strokeStyle = '#09090b';
+        bctx.strokeText(t.text, Math.round(p.sx), Math.round(p.sy));
+        bctx.fillStyle = t.color;
+        bctx.fillText(t.text, Math.round(p.sx), Math.round(p.sy));
+        bctx.restore();
+      }
     }
 
     bctx.restore(); // end camera transform!
@@ -3735,7 +3747,7 @@ export class BattleEngine {
     }
 
     // 5.5 Anime Ultimate / Transform Diagonal Manga Cut-In Slash Strip!
-    if (this.cutIn) {
+    if (this.showCombatText && this.cutIn) {
       const c = this.cutIn;
       const prog = 1 - c.timer / c.maxTimer;
       const slideIn = prog < 0.16 ? prog / 0.16 : prog > 0.8 ? (1 - prog) / 0.2 : 1;
