@@ -1,0 +1,556 @@
+{
+  "goku": {
+    "base": {
+      "worldHeight": 68,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t": {
+      "worldHeight": 73,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "atk": {
+      "worldHeight": 70,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t_atk": {
+      "worldHeight": 75,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "beam": {
+      "worldHeight": 66,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t_beam": {
+      "worldHeight": 73,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "run1": {
+      "worldHeight": 67,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "run2": {
+      "worldHeight": 67,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "dash": {
+      "worldHeight": 64,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t_dash": {
+      "worldHeight": 69,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "guard": {
+      "worldHeight": 67,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "hit": {
+      "worldHeight": 68,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    }
+  },
+  "naruto": {
+    "base": {
+      "worldHeight": 67,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t": {
+      "worldHeight": 69,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "atk": {
+      "worldHeight": 68,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t_atk": {
+      "worldHeight": 72,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "run1": {
+      "worldHeight": 64,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "run2": {
+      "worldHeight": 64,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t_run": {
+      "worldHeight": 69,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "dash": {
+      "worldHeight": 62,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "jump": {
+      "worldHeight": 66,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "guard": {
+      "worldHeight": 65,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "hit": {
+      "worldHeight": 66,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    }
+  },
+  "luffy": {
+    "base": {
+      "worldHeight": 68,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t": {
+      "worldHeight": 72,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "atk": {
+      "worldHeight": 70,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t_atk": {
+      "worldHeight": 73,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "run1": {
+      "worldHeight": 68,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "run2": {
+      "worldHeight": 66,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "dash": {
+      "worldHeight": 66,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "jump": {
+      "worldHeight": 69,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "guard": {
+      "worldHeight": 66,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "hit": {
+      "worldHeight": 67,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    }
+  },
+  "ichigo": {
+    "base": {
+      "worldHeight": 79,
+      "headCropY": 0.04,
+      "headCropH": 0.46
+    },
+    "t": {
+      "worldHeight": 79,
+      "headCropY": 0.04,
+      "headCropH": 0.46
+    },
+    "atk": {
+      "worldHeight": 80,
+      "headCropY": 0.04,
+      "headCropH": 0.46
+    },
+    "t_atk": {
+      "worldHeight": 80,
+      "headCropY": 0.04,
+      "headCropH": 0.46
+    },
+    "run1": {
+      "worldHeight": 62,
+      "headCropY": 0.04,
+      "headCropH": 0.46
+    },
+    "run2": {
+      "worldHeight": 58,
+      "headCropY": 0.04,
+      "headCropH": 0.46
+    },
+    "hit": {
+      "worldHeight": 79,
+      "headCropY": 0.04,
+      "headCropH": 0.46
+    }
+  },
+  "gojo": {
+    "base": {
+      "worldHeight": 70,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t": {
+      "worldHeight": 70,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "atk": {
+      "worldHeight": 71,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t_atk": {
+      "worldHeight": 72,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "run1": {
+      "worldHeight": 68,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "run2": {
+      "worldHeight": 66,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "dash": {
+      "worldHeight": 65,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "guard": {
+      "worldHeight": 68,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "hit": {
+      "worldHeight": 69,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    }
+  },
+  "sukuna": {
+    "base": {
+      "worldHeight": 70,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t": {
+      "worldHeight": 70,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "atk": {
+      "worldHeight": 72,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t_atk": {
+      "worldHeight": 73,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "run1": {
+      "worldHeight": 68,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "run2": {
+      "worldHeight": 66,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "dash": {
+      "worldHeight": 65,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "guard": {
+      "worldHeight": 68,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "hit": {
+      "worldHeight": 69,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    }
+  },
+  "saitama": {
+    "base": {
+      "worldHeight": 69,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t": {
+      "worldHeight": 70,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "atk": {
+      "worldHeight": 67,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t_atk": {
+      "worldHeight": 68,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "run1": {
+      "worldHeight": 69,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "run2": {
+      "worldHeight": 66,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "dash": {
+      "worldHeight": 63,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "guard": {
+      "worldHeight": 69,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "hit": {
+      "worldHeight": 69,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    }
+  },
+  "tanjiro": {
+    "base": {
+      "worldHeight": 72,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    },
+    "t": {
+      "worldHeight": 74,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    },
+    "atk": {
+      "worldHeight": 70,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    },
+    "t_atk": {
+      "worldHeight": 72,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    },
+    "run1": {
+      "worldHeight": 70,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    },
+    "hit": {
+      "worldHeight": 70,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    }
+  },
+  "levi": {
+    "base": {
+      "worldHeight": 74,
+      "headCropY": 0.06,
+      "headCropH": 0.48
+    },
+    "t": {
+      "worldHeight": 75,
+      "headCropY": 0.06,
+      "headCropH": 0.48
+    },
+    "atk": {
+      "worldHeight": 73,
+      "headCropY": 0.06,
+      "headCropH": 0.48
+    },
+    "t_atk": {
+      "worldHeight": 70,
+      "headCropY": 0.06,
+      "headCropH": 0.48
+    },
+    "run1": {
+      "worldHeight": 72,
+      "headCropY": 0.06,
+      "headCropH": 0.48
+    },
+    "dash": {
+      "worldHeight": 68,
+      "headCropY": 0.06,
+      "headCropH": 0.48
+    },
+    "guard": {
+      "worldHeight": 73,
+      "headCropY": 0.06,
+      "headCropH": 0.48
+    },
+    "hit": {
+      "worldHeight": 73,
+      "headCropY": 0.06,
+      "headCropH": 0.48
+    }
+  },
+  "zoro": {
+    "base": {
+      "worldHeight": 75,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    },
+    "t": {
+      "worldHeight": 77,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    },
+    "atk": {
+      "worldHeight": 77,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    },
+    "t_atk": {
+      "worldHeight": 77,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    },
+    "run1": {
+      "worldHeight": 72,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    },
+    "run2": {
+      "worldHeight": 73,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    },
+    "guard": {
+      "worldHeight": 74,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    },
+    "hit": {
+      "worldHeight": 74,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    }
+  },
+  "vegeta": {
+    "base": {
+      "worldHeight": 72,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t": {
+      "worldHeight": 73,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "atk": {
+      "worldHeight": 71,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t_atk": {
+      "worldHeight": 73,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "beam": {
+      "worldHeight": 70,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "t_beam": {
+      "worldHeight": 73,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "run1": {
+      "worldHeight": 71,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "run2": {
+      "worldHeight": 71,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "guard": {
+      "worldHeight": 70,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "hit": {
+      "worldHeight": 71,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    }
+  },
+  "sasuke": {
+    "base": {
+      "worldHeight": 72,
+      "headCropY": 0.02,
+      "headCropH": 0.45
+    },
+    "t": {
+      "worldHeight": 74,
+      "headCropY": 0.02,
+      "headCropH": 0.45
+    },
+    "atk": {
+      "worldHeight": 71,
+      "headCropY": 0.02,
+      "headCropH": 0.45
+    },
+    "t_atk": {
+      "worldHeight": 68,
+      "headCropY": 0.02,
+      "headCropH": 0.45
+    },
+    "run1": {
+      "worldHeight": 70,
+      "headCropY": 0.02,
+      "headCropH": 0.45
+    },
+    "run2": {
+      "worldHeight": 69,
+      "headCropY": 0.02,
+      "headCropH": 0.45
+    },
+    "hit": {
+      "worldHeight": 71,
+      "headCropY": 0.02,
+      "headCropH": 0.45
+    }
+  }
+}

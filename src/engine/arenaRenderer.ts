@@ -1,4 +1,11 @@
 import type { ArenaDef, ArenaId } from '../types';
+import {
+  drawPixelDashedLine,
+  drawPixelLine,
+  fillPixelCircle,
+  fillPixelEllipse,
+  strokePixelEllipse,
+} from './pixelVfx';
 
 export const VIRTUAL_W = 640;
 export const VIRTUAL_H = 360;
@@ -7,6 +14,58 @@ export const STAGE_HALF_X = 228;
 export const STAGE_HALF_Y = 68;
 export const STAGE_CENTER_X = 320;
 export const STAGE_CENTER_Y = 248;
+
+// Must match scripts/pack_arenas.py pre-baked perspective floor projection
+const PROJ_ORIGIN_X = 63;
+const PROJ_ORIGIN_Y = 198;
+const PROJ_W = 514;
+const PROJ_H = 100;
+const SKY_W = 704;
+const SKY_BLEED = (SKY_W - VIRTUAL_W) / 2; // 32px left & right bleed for camX parallax
+
+const ARENA_IDS: ArenaId[] = [
+  'floating_dojo',
+  'tournament_ring',
+  'shibuya_night',
+  'volcanic_rift',
+  'infinite_void',
+];
+
+interface ArenaAssets {
+  sky: HTMLImageElement;
+  floor: HTMLImageElement;
+  skyReady: boolean;
+  floorReady: boolean;
+}
+
+const arenaCache = new Map<ArenaId, ArenaAssets>();
+let preloaded = false;
+
+function ensureArenaAssets(id: ArenaId): ArenaAssets {
+  const existing = arenaCache.get(id);
+  if (existing) return existing;
+  const sky = new Image();
+  const floor = new Image();
+  const entry: ArenaAssets = { sky, floor, skyReady: false, floorReady: false };
+  sky.onload = () => {
+    entry.skyReady = sky.naturalWidth > 0;
+  };
+  floor.onload = () => {
+    entry.floorReady = floor.naturalWidth > 0;
+  };
+  sky.src = `/arenas/${id}_sky.png`;
+  floor.src = `/arenas/${id}_floor.png`;
+  arenaCache.set(id, entry);
+  return entry;
+}
+
+export function preloadAllArenas(): void {
+  if (preloaded) return;
+  preloaded = true;
+  for (const id of ARENA_IDS) {
+    ensureArenaAssets(id);
+  }
+}
 
 export interface ProjectedPoint {
   sx: number;
@@ -67,7 +126,7 @@ export class ArenaRenderer {
     this.activeWeather = arena.weather;
     this.weather = [];
     const count =
-      arena.weather === 'rain' ? 95 : arena.weather === 'stars' ? 56 : arena.weather === 'none' ? 0 : 38;
+      arena.weather === 'rain' ? 95 : arena.weather === 'stars' ? 56 : arena.weather === 'none' ? 0 : 40;
     for (let i = 0; i < count; i++) {
       this.weather.push({
         x: Math.random() * VIRTUAL_W,
@@ -76,7 +135,7 @@ export class ArenaRenderer {
           arena.weather === 'rain'
             ? 320 + Math.random() * 140
             : arena.weather === 'embers'
-            ? -48 - Math.random() * 34
+            ? -50 - Math.random() * 36
             : arena.weather === 'stars'
             ? 10 + Math.random() * 14
             : 28 + Math.random() * 22,
@@ -117,7 +176,7 @@ export class ArenaRenderer {
     }
   }
 
-  // Far parallax sky layer (drawn BEFORE camera zoom/pan for authentic 2.5D depth!)
+  // Far parallax pixel-art sky layer (drawn BEFORE camera zoom/pan for authentic 2.5D depth!)
   public drawSkyParallax(
     ctx: CanvasRenderingContext2D,
     arena: ArenaDef,
@@ -126,191 +185,136 @@ export class ArenaRenderer {
     domainTint: { kind: string; intensity: number } | null,
     skySplit: number
   ): void {
-    const bands = 16;
-    const skyBottomY = 230;
-    for (let i = 0; i < bands; i++) {
-      const t = i / (bands - 1);
-      const y = Math.floor(t * skyBottomY);
-      const h = Math.ceil(skyBottomY / bands) + 2;
-      ctx.fillStyle =
-        t < 0.48
-          ? lerpColor(arena.skyTop, arena.skyMid, t / 0.48)
-          : lerpColor(arena.skyMid, arena.skyBottom, (t - 0.48) / 0.52);
-      ctx.fillRect(0, y, VIRTUAL_W, h);
+    ctx.imageSmoothingEnabled = false;
+    const assets = ensureArenaAssets(arena.id);
+    const shiftX = Math.max(-SKY_BLEED, Math.min(SKY_BLEED, Math.round(-camX * 0.14)));
+
+    if (assets.skyReady) {
+      ctx.drawImage(assets.sky, -SKY_BLEED + shiftX, 0, SKY_W, VIRTUAL_H);
+    } else {
+      // Lightweight fallback gradient bands only while image streams in
+      const bands = 12;
+      for (let i = 0; i < bands; i++) {
+        const t = i / (bands - 1);
+        const y = Math.floor(t * 230);
+        ctx.fillStyle =
+          t < 0.5
+            ? lerpColor(arena.skyTop, arena.skyMid, t / 0.5)
+            : lerpColor(arena.skyMid, arena.skyBottom, (t - 0.5) / 0.5);
+        ctx.fillRect(0, y, VIRTUAL_W, Math.ceil(230 / bands) + 2);
+      }
+      ctx.fillStyle = arena.platformFaceDark;
+      ctx.fillRect(0, 230, VIRTUAL_W, VIRTUAL_H - 230);
     }
 
-    // Sub-horizon lower backdrop
-    ctx.fillStyle =
-      arena.id === 'volcanic_rift'
-        ? '#5c140a'
-        : arena.id === 'floating_dojo'
-        ? '#3f1e38'
-        : arena.platformFaceDark;
-    ctx.fillRect(0, skyBottomY, VIRTUAL_W, VIRTUAL_H - skyBottomY);
+    // Subtle living pixel-art atmospheric motion overlays so every backdrop feels alive!
+    this.drawSkyAtmosphere(ctx, arena.id, time, shiftX);
 
-    const pFar = -camX * 0.14;
-    const pMid = -camX * 0.34;
-
-    if (arena.id === 'floating_dojo') {
-      // Giant sunset sun + parallax clouds + floating temple islands
-      drawPixelCircle(ctx, 320 + pFar, 138, 48, '#ff9e43');
-      drawPixelCircle(ctx, 320 + pFar, 138, 40, '#ffd166');
-      drawPixelCircle(ctx, 320 + pFar, 138, 30, '#fef08a');
-      for (let i = 0; i < 7; i++) {
-        const cx = ((i * 112 + time * (5 + (i % 2) * 3) + pMid) % (VIRTUAL_W + 150)) - 75;
-        const cy = 62 + (i % 3) * 36;
-        ctx.fillStyle = i % 2 === 0 ? '#7d3a58' : '#a84d55';
-        ctx.fillRect(Math.round(cx), cy, 78, 9);
-        ctx.fillRect(Math.round(cx + 12), cy - 6, 46, 7);
-        ctx.fillStyle = '#f29f67';
-        ctx.fillRect(Math.round(cx + 8), cy + 7, 62, 2);
-      }
-      drawMountainStrip(ctx, 188, 46, '#3b1f40', 0.032, pFar);
-      drawMountainStrip(ctx, 200, 28, '#28132d', 0.055, pMid);
-      drawMiniIsland(ctx, 88 + pMid, 124 + Math.round(Math.sin(time * 0.9) * 4), '#4a2b3f', '#c93c2e');
-      drawMiniIsland(ctx, 552 + pMid, 112 + Math.round(Math.cos(time * 0.8) * 4), '#4a2b3f', '#c93c2e');
-      for (let x = -40; x < VIRTUAL_W + 80; x += 48) {
-        const cy = 292 + Math.round(Math.sin(x * 0.06 + time * 0.6) * 4);
-        ctx.fillStyle = '#9c4352';
-        ctx.fillRect(Math.round(x + pMid * 0.6), cy, 56, 78);
-        ctx.fillStyle = '#e07a5f';
-        ctx.fillRect(Math.round(x + 4 + pMid * 0.6), cy, 46, 5);
-      }
-    } else if (arena.id === 'tournament_ring') {
-      drawPixelCircle(ctx, 520 + pFar, 56, 26, '#fef08a');
-      drawPixelCircle(ctx, 520 + pFar, 56, 18, '#ffffff');
-      for (let i = 0; i < 6; i++) {
-        const cx = ((i * 130 + time * 8 + pMid) % (VIRTUAL_W + 130)) - 65;
-        const cy = 34 + (i % 3) * 24;
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(Math.round(cx), cy, 62, 12);
-        ctx.fillRect(Math.round(cx + 10), cy - 7, 38, 8);
-        ctx.fillStyle = '#bae6fd';
-        ctx.fillRect(Math.round(cx), cy + 10, 62, 2);
-      }
-      // Stadium stands + lively animated crowd silhouettes
-      ctx.fillStyle = '#1e4e73';
-      ctx.fillRect(0, 146, VIRTUAL_W, 64);
-      ctx.fillStyle = '#d7d5cb';
-      ctx.fillRect(0, 162, VIRTUAL_W, 4);
-      ctx.fillRect(0, 178, VIRTUAL_W, 4);
-      for (let x = -16; x < VIRTUAL_W + 24; x += 8) {
-        const bob = Math.sin(time * 10 + x * 0.4) > 0.3 ? -3 : 0;
-        const col = (x * 7) % 3 === 0 ? '#f87171' : (x * 3) % 2 === 0 ? '#fde047' : '#e0f2fe';
-        const sx = Math.round(x + ((pMid * 0.6) % 8));
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(sx, 150 + bob, 5, 11);
-        ctx.fillStyle = col;
-        ctx.fillRect(sx + 1, 151 + bob, 3, 4);
-      }
-      ctx.fillStyle = '#2f855a';
-      ctx.fillRect(0, 276, VIRTUAL_W, 90);
-      ctx.fillStyle = '#276749';
-      for (let x = -32; x < VIRTUAL_W + 32; x += 32) {
-        ctx.fillRect(Math.round(x + pMid * 0.4), 276, 16, 90);
-      }
-    } else if (arena.id === 'shibuya_night') {
-      drawPixelCircle(ctx, 112 + pFar, 56, 22, '#e2e8f0');
-      drawPixelCircle(ctx, 120 + pFar, 52, 20, arena.skyTop);
-      const bldgs = [
-        [-20, 74, 48], [26, 56, 40], [66, 92, 54], [118, 48, 46], [162, 84, 52],
-        [212, 42, 48], [258, 72, 58], [314, 50, 44], [356, 76, 54], [408, 38, 48],
-        [454, 66, 58], [510, 48, 52], [560, 82, 58], [614, 54, 56],
-      ];
-      bldgs.forEach(([bx, by, bw], idx) => {
-        const sx = Math.round(bx + pMid * 0.65);
-        ctx.fillStyle = idx % 2 === 0 ? '#0c0f22' : '#141937';
-        ctx.fillRect(sx, by, bw, 210 - by);
-        for (let wy = by + 8; wy < 194; wy += 9) {
-          for (let wx = sx + 5; wx < sx + bw - 6; wx += 8) {
-            const flicker = (wx * 13 + wy * 7 + Math.floor(time * 0.6)) % 9;
-            if (flicker < 3) {
-              ctx.fillStyle = flicker === 0 ? '#fde047' : flicker === 1 ? '#38bdf8' : '#e879f9';
-              ctx.fillRect(wx, wy, 4, 4);
-            }
-          }
-        }
-        if (idx % 3 === 1) {
-          const pulse = Math.sin(time * 4 + idx) > -0.25;
-          ctx.fillStyle = pulse ? (idx % 2 === 0 ? '#ec4899' : '#22d3ee') : '#334155';
-          ctx.fillRect(sx + 4, by + 12, 6, 36);
-        }
-      });
-      ctx.fillStyle = '#070812';
-      ctx.fillRect(0, 278, VIRTUAL_W, 88);
-      for (let x = 16; x < VIRTUAL_W; x += 64) {
-        ctx.fillStyle = x % 128 === 16 ? 'rgba(236,72,153,0.24)' : 'rgba(56,189,248,0.24)';
-        ctx.fillRect(Math.round(x + pMid * 0.4), 298 + Math.round(Math.sin(time * 3 + x) * 2), 36, 4);
-      }
-    } else if (arena.id === 'volcanic_rift') {
-      drawMountainStrip(ctx, 192, 68, '#230d10', 0.04, pFar);
-      drawMountainStrip(ctx, 206, 44, '#18080a', 0.068, pMid);
-      ctx.fillStyle = '#f97316';
-      for (let i = 0; i < 5; i++) {
-        const fx = Math.round(78 + i * 124 + pMid * 0.5);
-        ctx.fillRect(fx, 152, 3, 52);
-        ctx.fillRect(fx + 3, 166, 2, 26);
-      }
-      ctx.fillStyle = '#c2410c';
-      ctx.fillRect(0, 280, VIRTUAL_W, 86);
-      for (let x = -20; x < VIRTUAL_W + 40; x += 22) {
-        const h = Math.round(Math.sin(time * 3.2 + x * 0.12) * 4);
-        ctx.fillStyle = '#f97316';
-        ctx.fillRect(x, 282 + h, 18, 12);
-        ctx.fillStyle = '#fde047';
-        ctx.fillRect(x + 3, 287 + h, 8, 4);
-      }
-    } else if (arena.id === 'infinite_void') {
-      for (let i = 0; i < 6; i++) {
-        const nx = 68 + i * 106 + Math.sin(time * 0.4 + i) * 18 + pFar;
-        const ny = 78 + (i % 2) * 48;
-        drawPixelCircle(
-          ctx,
-          nx,
-          ny,
-          56,
-          i % 2 === 0 ? 'rgba(139,92,246,0.18)' : 'rgba(34,211,238,0.16)'
-        );
-      }
-      for (let i = 0; i < 18; i++) {
-        const ox = (i * 48 + time * 12 + pMid) % VIRTUAL_W;
-        const oy = 38 + Math.sin(time + i) * 36 + (i % 3) * 38;
-        ctx.fillStyle = i % 2 === 0 ? '#67e8f9' : '#c084fc';
-        ctx.fillRect(Math.round(ox), Math.round(oy), 3, 3);
-        ctx.fillRect(Math.round(ox + 1), Math.round(oy - 1), 1, 5);
-      }
-      ctx.strokeStyle = 'rgba(103, 232, 249, 0.34)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(320 + pFar, 168, 190, 46, -0.06, 0, Math.PI * 2);
-      ctx.stroke();
+    // Gentle readability scrim right behind fighter silhouette band on dark arenas
+    if (arena.id === 'shibuya_night') {
+      ctx.save();
+      ctx.fillStyle = 'rgba(139, 92, 246, 0.08)';
+      ctx.fillRect(0, 138, VIRTUAL_W, 74);
+      ctx.restore();
     }
 
-    // Domain expansion dramatic sky takeover!
+    // Domain expansion dramatic pixel-art sky takeover!
     if (domainTint && domainTint.intensity > 0.01) {
       this.drawDomainSky(ctx, domainTint.kind, domainTint.intensity, time);
     }
 
-    // Saitama Serious Punch sky-splitting rift!
+    // Saitama Serious Punch sky-splitting rift (crisp integer pixels!)
     if (skySplit > 0.02) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, skySplit);
+      const riftH = Math.max(8, Math.round(28 * Math.min(1, skySplit * 1.4)));
       ctx.fillStyle = '#09090b';
-      ctx.beginPath();
-      ctx.moveTo(0, 118);
-      ctx.lineTo(VIRTUAL_W, 84);
-      ctx.lineTo(VIRTUAL_W, 134);
-      ctx.lineTo(0, 152);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#fef9c3';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, 135);
-      ctx.lineTo(VIRTUAL_W, 108);
-      ctx.stroke();
+      for (let x = 0; x < VIRTUAL_W; x += 8) {
+        const t = x / VIRTUAL_W;
+        const y = Math.round(126 - t * 34 + Math.sin(x * 0.14) * 3);
+        ctx.fillRect(x, y - Math.floor(riftH / 2), 8, riftH);
+      }
+      drawPixelLine(ctx, 0, 126, VIRTUAL_W, 92, 2, '#fef9c3');
       ctx.restore();
     }
+  }
+
+  private drawSkyAtmosphere(
+    ctx: CanvasRenderingContext2D,
+    arenaId: ArenaId,
+    time: number,
+    shiftX: number
+  ): void {
+    ctx.save();
+    if (arenaId === 'floating_dojo') {
+      // Drifting sunset cloud wisps & golden sun gleam lines
+      for (let i = 0; i < 4; i++) {
+        const cx = Math.round(((i * 190 + time * (6 + i * 2) + shiftX * 1.6) % (VIRTUAL_W + 120)) - 60);
+        const cy = 48 + (i % 3) * 38;
+        ctx.fillStyle = 'rgba(254, 215, 170, 0.24)';
+        ctx.fillRect(cx, cy, 48, 3);
+        ctx.fillRect(cx + 8, cy - 2, 28, 2);
+      }
+      // Subtle twinkling sun-dust motes
+      ctx.fillStyle = '#fef08a';
+      for (let i = 0; i < 6; i++) {
+        const mx = Math.round(240 + ((i * 31 + time * 5) % 160) + shiftX);
+        const my = Math.round(108 + Math.sin(time * 1.8 + i) * 18);
+        ctx.globalAlpha = 0.25 + Math.sin(time * 4 + i * 1.7) * 0.2;
+        ctx.fillRect(mx, my, 2, 2);
+      }
+    } else if (arenaId === 'tournament_ring') {
+      // Crisp floating sunlit dust & subtle banner glint over stadium bleachers
+      for (let i = 0; i < 3; i++) {
+        const cx = Math.round(((i * 230 + time * 5 + shiftX * 1.2) % (VIRTUAL_W + 100)) - 50);
+        const cy = 28 + (i % 2) * 26;
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.fillRect(cx, cy, 44, 4);
+        ctx.fillRect(cx + 8, cy - 3, 24, 3);
+      }
+    } else if (arenaId === 'shibuya_night') {
+      // Pulsing neon tower beacons & drifting cool rain-mist streaks
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 6; i++) {
+        const pulse = Math.sin(time * (2.5 + (i % 3)) + i * 1.3);
+        if (pulse < -0.1) continue;
+        const nx = Math.round(74 + i * 96 + shiftX * 1.2);
+        const ny = 68 + (i % 2) * 28;
+        ctx.globalAlpha = 0.16 + pulse * 0.12;
+        ctx.fillStyle = i % 2 === 0 ? '#ec4899' : '#22d3ee';
+        ctx.fillRect(nx, ny, 4, 24);
+      }
+      // Subtle rooftop aircraft warning lights
+      ctx.globalAlpha = Math.sin(time * 4.5) > 0.2 ? 0.9 : 0.2;
+      ctx.fillStyle = '#f43f5e';
+      ctx.fillRect(Math.round(142 + shiftX), 62, 2, 2);
+      ctx.fillRect(Math.round(418 + shiftX), 44, 2, 2);
+      ctx.fillRect(Math.round(612 + shiftX), 92, 2, 2);
+    } else if (arenaId === 'volcanic_rift') {
+      // Rising heat shimmer pixels & molten glow pulses on horizon
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 10; i++) {
+        const ex = Math.round((i * 71 + Math.sin(time * 1.4 + i) * 14 + shiftX) % VIRTUAL_W);
+        const ey = Math.round(210 - ((time * 26 + i * 29) % 160));
+        ctx.globalAlpha = 0.45;
+        ctx.fillStyle = i % 2 === 0 ? '#fb923c' : '#fde047';
+        ctx.fillRect(ex, ey, 2, 2);
+      }
+    } else if (arenaId === 'infinite_void') {
+      // Twinkling crisp pixel cross-stars
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 14; i++) {
+        const tw = Math.sin(time * 3.5 + i * 2.1);
+        if (tw < 0.05) continue;
+        const sx = Math.round(((i * 53 + shiftX * 1.3) % VIRTUAL_W + VIRTUAL_W) % VIRTUAL_W);
+        const sy = 22 + (i * 23) % 175;
+        ctx.globalAlpha = 0.35 + tw * 0.55;
+        ctx.fillStyle = i % 2 === 0 ? '#67e8f9' : '#f5d0fe';
+        ctx.fillRect(sx, sy, 1, 5);
+        ctx.fillRect(sx - 2, sy + 2, 5, 1);
+      }
+    }
+    ctx.restore();
   }
 
   private drawDomainSky(
@@ -320,41 +324,44 @@ export class ArenaRenderer {
     time: number
   ): void {
     ctx.save();
-    ctx.globalAlpha = Math.min(0.84, alpha);
+    ctx.globalAlpha = Math.min(0.86, alpha);
     if (kind === 'void') {
       ctx.fillStyle = '#030512';
       ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
-      for (let r = 24; r < 340; r += 34) {
-        const rad = (r + time * 85) % 340;
-        ctx.strokeStyle = rad % 68 < 34 ? '#67e8f9' : '#a855f7';
-        ctx.globalAlpha = Math.min(0.55, alpha * (1 - rad / 350));
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(320, 158, rad * 1.35, rad * 0.65, 0, 0, Math.PI * 2);
-        ctx.stroke();
+      for (let r = 24; r < 310; r += 38) {
+        const rad = Math.round((r + time * 85) % 310);
+        ctx.globalAlpha = Math.min(0.55, alpha * (1 - rad / 320));
+        strokePixelEllipse(
+          ctx,
+          320,
+          158,
+          rad * 1.35,
+          Math.max(4, rad * 0.62),
+          2,
+          rad % 76 < 38 ? '#67e8f9' : '#a855f7'
+        );
       }
       ctx.fillStyle = '#e0f2fe';
+      ctx.globalAlpha = Math.min(0.8, alpha);
       for (let i = 0; i < 24; i++) {
-        const x = (i * 67 + time * 320) % VIRTUAL_W;
-        ctx.fillRect(Math.round(x), (i * 19) % 210, 38, 1);
+        const x = Math.round((i * 67 + time * 320) % VIRTUAL_W);
+        ctx.fillRect(x, (i * 19) % 210, 32, 1);
       }
     } else if (kind === 'shrine') {
       ctx.fillStyle = '#28030a';
       ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
-      drawPixelCircle(ctx, 320, 118, 72, '#9f1239');
-      drawPixelCircle(ctx, 320, 118, 58, '#e11d48');
-      // Towering Malevolent Shrine silhouette rising from fog!
+      fillPixelCircle(ctx, 320, 118, 72, '#9f1239');
+      fillPixelCircle(ctx, 320, 118, 56, '#e11d48');
+      // Towering Malevolent Shrine pixel silhouette rising from fog!
       const rise = Math.round((1 - Math.min(1, alpha * 1.4)) * 36);
       const sy = 104 + rise;
       ctx.fillStyle = '#0a070b';
       ctx.fillRect(246, sy + 56, 148, 72);
-      // Glowing demon shrine doorway & teeth arches
       ctx.fillStyle = '#991b1b';
       ctx.fillRect(290, sy + 72, 60, 48);
       ctx.fillStyle = '#f43f5e';
       ctx.fillRect(306, sy + 86, 8, 5);
       ctx.fillRect(326, sy + 86, 8, 5);
-      // Curved pagoda roofs
       ctx.fillStyle = '#0a070b';
       ctx.fillRect(210, sy + 46, 220, 12);
       ctx.fillRect(230, sy + 32, 180, 14);
@@ -362,34 +369,37 @@ export class ArenaRenderer {
       ctx.fillRect(282, sy + 6, 76, 12);
       ctx.fillRect(306, sy - 6, 28, 12);
       // White slash flashes ripping across sky
-      ctx.fillStyle = 'rgba(255,255,255,0.52)';
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
       for (let i = 0; i < 10; i++) {
         const lx = (i * 93 + Math.floor(time * 28) * 37) % VIRTUAL_W;
         const ly = (i * 47 + Math.floor(time * 22) * 23) % 240;
-        ctx.fillRect(lx, ly, 48, 1);
+        ctx.fillRect(lx, ly, 44, 1);
       }
     } else if (kind === 'gold' || kind === 'solar') {
       ctx.fillStyle = kind === 'solar' ? '#431407' : '#2b1b03';
       ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
-      ctx.strokeStyle = 'rgba(253,224,71,0.42)';
-      ctx.lineWidth = 2;
       for (let i = 0; i < 14; i++) {
         const ang = (i / 14) * Math.PI * 2 + time * 0.45;
-        ctx.beginPath();
-        ctx.moveTo(320, 160);
-        ctx.lineTo(320 + Math.cos(ang) * 380, 160 + Math.sin(ang) * 260);
-        ctx.stroke();
+        drawPixelLine(
+          ctx,
+          320,
+          160,
+          320 + Math.cos(ang) * 380,
+          160 + Math.sin(ang) * 260,
+          2,
+          'rgba(253,224,71,0.42)'
+        );
       }
     } else if (kind === 'gear5') {
       ctx.fillStyle = '#1b182e';
       ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
       for (let i = 0; i < 9; i++) {
-        drawPixelCircle(
+        fillPixelCircle(
           ctx,
           (i * 92 + time * 26) % VIRTUAL_W,
           60 + (i % 3) * 34,
-          26,
-          'rgba(248,250,252,0.24)'
+          24,
+          'rgba(248,250,252,0.22)'
         );
       }
     } else {
@@ -405,177 +415,249 @@ export class ArenaRenderer {
     time: number,
     domainTint: { kind: string; intensity: number } | null
   ): void {
+    ctx.imageSmoothingEnabled = false;
     const bl = project(-STAGE_HALF_X, STAGE_HALF_Y);
     const br = project(STAGE_HALF_X, STAGE_HALF_Y);
     const tl = project(-STAGE_HALF_X, -STAGE_HALF_Y);
     const tr = project(STAGE_HALF_X, -STAGE_HALF_Y);
-    const dropH = 38;
+    const xL = Math.round(bl.sx);
+    const xR = Math.round(br.sx);
+    const w = xR - xL;
+    const yFront = Math.round(bl.groundY);
+    const dropH = 30;
 
-    // Grounded under-shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.fillRect(
-      Math.round(bl.sx + 8),
-      Math.round(bl.groundY + dropH - 3),
-      Math.round(br.sx - bl.sx - 16),
-      12
-    );
+    // 1. Sculpted extruded front wall / cliff face (crisp pixel-art masonry & tapered floating underside!)
+    this.drawPlatformFrontEdge(ctx, arena, xL, yFront, w, dropH, time);
 
-    // Extruded 2.5D cliff/stone front wall
-    ctx.beginPath();
-    ctx.moveTo(bl.sx, bl.groundY);
-    ctx.lineTo(br.sx, br.groundY);
-    ctx.lineTo(br.sx, br.groundY + dropH);
-    ctx.lineTo(bl.sx, bl.groundY + dropH);
-    ctx.closePath();
-    ctx.fillStyle = arena.platformFace;
-    ctx.fill();
-
-    const blocks = 16;
-    for (let i = 0; i < blocks; i++) {
-      const bx = bl.sx + ((br.sx - bl.sx) * i) / blocks;
-      const bw = (br.sx - bl.sx) / blocks;
-      ctx.fillStyle = i % 2 === 0 ? arena.platformFaceDark : arena.platformFace;
-      ctx.fillRect(Math.round(bx), Math.round(bl.groundY + 6), Math.round(bw - 1), dropH - 6);
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fillRect(Math.round(bx), Math.round(bl.groundY + 21), Math.round(bw), 2);
-      ctx.fillStyle = arena.platformBorder;
-      ctx.fillRect(Math.round(bx), Math.round(bl.groundY), Math.round(bw), 5);
+    // 2. Pre-baked NearestNeighbor perspective-projected pixel-art top floor!
+    const assets = ensureArenaAssets(arena.id);
+    if (assets.floorReady) {
+      ctx.drawImage(assets.floor, PROJ_ORIGIN_X, PROJ_ORIGIN_Y, PROJ_W, PROJ_H);
+    } else {
+      // Clean fallback trapezoid while floor image streams in
+      ctx.fillStyle = arena.platformTop;
+      ctx.beginPath();
+      ctx.moveTo(Math.round(tl.sx), Math.round(tl.groundY));
+      ctx.lineTo(Math.round(tr.sx), Math.round(tr.groundY));
+      ctx.lineTo(xR, yFront);
+      ctx.lineTo(xL, yFront);
+      ctx.closePath();
+      ctx.fill();
     }
 
-    // Main top surface trapezoid
-    ctx.beginPath();
-    ctx.moveTo(tl.sx, tl.groundY);
-    ctx.lineTo(tr.sx, tr.groundY);
-    ctx.lineTo(br.sx, br.groundY);
-    ctx.lineTo(bl.sx, bl.groundY);
-    ctx.closePath();
-    ctx.fillStyle = arena.platformTop;
-    ctx.fill();
+    // 3. Crisp pixel-stepped outer rim edges framing the arena floor
+    drawPixelLine(ctx, tl.sx, tl.groundY, tr.sx, tr.groundY, 2, arena.platformBorder);
+    drawPixelLine(ctx, tl.sx, tl.groundY, xL, yFront, 2, arena.platformBorder);
+    drawPixelLine(ctx, tr.sx, tr.groundY, xR, yFront, 2, arena.platformBorder);
+    drawPixelLine(ctx, tl.sx, tl.groundY - 1, tr.sx, tr.groundY - 1, 1, '#09090b');
 
-    ctx.save();
-    ctx.clip();
-
-    const rows = 7;
-    const cols = 14;
-    for (let r = 0; r < rows; r++) {
-      const y0 = -STAGE_HALF_Y + (r / rows) * (STAGE_HALF_Y * 2);
-      const y1 = -STAGE_HALF_Y + ((r + 1) / rows) * (STAGE_HALF_Y * 2);
-      for (let c = 0; c < cols; c++) {
-        if ((r + c) % 2 === 0) continue;
-        const x0 = -STAGE_HALF_X + (c / cols) * (STAGE_HALF_X * 2);
-        const x1 = -STAGE_HALF_X + ((c + 1) / cols) * (STAGE_HALF_X * 2);
-        const p0 = project(x0, y0);
-        const p1 = project(x1, y0);
-        const p2 = project(x1, y1);
-        const p3 = project(x0, y1);
-        ctx.beginPath();
-        ctx.moveTo(p0.sx, p0.groundY);
-        ctx.lineTo(p1.sx, p1.groundY);
-        ctx.lineTo(p2.sx, p2.groundY);
-        ctx.lineTo(p3.sx, p3.groundY);
-        ctx.closePath();
-        ctx.fillStyle = arena.platformTileAlt;
-        ctx.fill();
-      }
-    }
-
-    const center = project(0, 0);
-    ctx.strokeStyle = arena.accentColor;
-    ctx.globalAlpha = arena.id === 'shibuya_night' ? 0.5 : 0.36;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(center.sx, center.groundY, 72, 24, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(center.sx, center.groundY, 16, 6, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-
-    if (arena.id === 'shibuya_night') {
-      ctx.fillStyle = 'rgba(226,232,240,0.24)';
-      for (let c = -6; c <= 6; c++) {
-        const p0 = project(c * 28 - 7, -50);
-        const p1 = project(c * 28 + 7, -50);
-        const p2 = project(c * 28 + 7, 50);
-        const p3 = project(c * 28 - 7, 50);
-        ctx.beginPath();
-        ctx.moveTo(p0.sx, p0.groundY);
-        ctx.lineTo(p1.sx, p1.groundY);
-        ctx.lineTo(p2.sx, p2.groundY);
-        ctx.lineTo(p3.sx, p3.groundY);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-
-    ctx.strokeStyle = arena.platformBorder;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(tl.sx + 5, tl.groundY + 2);
-    ctx.lineTo(tr.sx - 5, tr.groundY + 2);
-    ctx.lineTo(br.sx - 5, br.groundY - 2);
-    ctx.lineTo(bl.sx + 5, bl.groundY - 2);
-    ctx.closePath();
-    ctx.stroke();
-
-    // Persistent craters, slash scars & scorch marks!
+    // 4. Persistent pixel-snapped craters, scorch marks & slash scars!
     for (const d of this.decals) {
       const p = project(d.x, d.y);
       ctx.save();
       ctx.globalAlpha = d.alpha;
       if (d.kind === 'crater' || d.kind === 'scorch') {
-        ctx.fillStyle = '#09090b';
-        ctx.beginPath();
-        ctx.ellipse(p.sx, p.groundY, d.radius * p.scale, d.radius * 0.42 * p.scale, 0, 0, Math.PI * 2);
-        ctx.fill();
+        const rx = Math.max(3, Math.round(d.radius * p.scale));
+        const ry = Math.max(2, Math.round(rx * 0.42));
+        fillPixelEllipse(ctx, p.sx, p.groundY, rx, ry, '#09090b');
         if (d.kind === 'crater') {
-          ctx.strokeStyle = d.color;
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-          // Radial crack spokes!
-          ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+          strokePixelEllipse(ctx, p.sx, p.groundY, rx, ry, 1, d.color);
           for (let k = 0; k < 5; k++) {
             const ang = (k / 5) * Math.PI * 2 + d.x;
-            ctx.beginPath();
-            ctx.moveTo(p.sx, p.groundY);
-            ctx.lineTo(p.sx + Math.cos(ang) * d.radius * 1.35, p.groundY + Math.sin(ang) * d.radius * 0.52);
-            ctx.stroke();
+            drawPixelLine(
+              ctx,
+              p.sx,
+              p.groundY,
+              p.sx + Math.cos(ang) * rx * 1.35,
+              p.groundY + Math.sin(ang) * ry * 1.35,
+              1,
+              'rgba(0,0,0,0.75)'
+            );
           }
         }
       } else if (d.kind === 'slash') {
-        ctx.strokeStyle = d.color;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(p.sx - d.radius, p.groundY - 3);
-        ctx.lineTo(p.sx + d.radius, p.groundY + 3);
-        ctx.stroke();
+        drawPixelLine(ctx, p.sx - d.radius, p.groundY - 3, p.sx + d.radius, p.groundY + 3, 2, d.color);
       }
       ctx.restore();
     }
 
+    // 5. Domain floor tint overlay
     if (domainTint && domainTint.intensity > 0.05) {
+      ctx.save();
       ctx.fillStyle =
         domainTint.kind === 'shrine'
-          ? `rgba(220,38,38,${domainTint.intensity * 0.25})`
+          ? `rgba(220,38,38,${domainTint.intensity * 0.24})`
           : domainTint.kind === 'void'
           ? `rgba(56,189,248,${domainTint.intensity * 0.22})`
           : `rgba(250,204,21,${domainTint.intensity * 0.16})`;
-      ctx.fillRect(0, 170, VIRTUAL_W, 180);
+      ctx.beginPath();
+      ctx.moveTo(Math.round(tl.sx), Math.round(tl.groundY));
+      ctx.lineTo(Math.round(tr.sx), Math.round(tr.groundY));
+      ctx.lineTo(xR, yFront);
+      ctx.lineTo(xL, yFront);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
     }
 
-    ctx.restore();
-
-    ctx.strokeStyle = '#09090b';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(tl.sx, tl.groundY);
-    ctx.lineTo(tr.sx, tr.groundY);
-    ctx.lineTo(br.sx, br.groundY);
-    ctx.lineTo(bl.sx, bl.groundY);
-    ctx.closePath();
-    ctx.stroke();
-
     this.drawBackProps(ctx, arena.id, time);
+  }
+
+  private drawPlatformFrontEdge(
+    ctx: CanvasRenderingContext2D,
+    arena: ArenaDef,
+    xL: number,
+    yF: number,
+    w: number,
+    dropH: number,
+    time: number
+  ): void {
+    const isFloating =
+      arena.id === 'floating_dojo' || arena.id === 'volcanic_rift' || arena.id === 'infinite_void';
+
+    // Grounded shadow beneath stage slab
+    ctx.fillStyle = 'rgba(0,0,0,0.44)';
+    ctx.fillRect(xL + 10, yF + dropH - 1, w - 20, 6);
+
+    // Base stone / alloy cliff face
+    ctx.fillStyle = arena.platformFaceDark;
+    ctx.fillRect(xL, yF, w, dropH);
+
+    // Top beveled rim strip + specular highlight
+    ctx.fillStyle = arena.platformBorder;
+    ctx.fillRect(xL, yF, w, 5);
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(xL + 2, yF + 1, w - 4, 1);
+    ctx.fillStyle = '#09090b';
+    ctx.fillRect(xL, yF + 5, w, 1);
+
+    // Alternating chiseled masonry stone blocks with recessed mortar & subtle highlight bevels
+    const blocks = 16;
+    const bw = w / blocks;
+    for (let i = 0; i < blocks; i++) {
+      const bx = Math.round(xL + i * bw);
+      const bWidth = Math.round(xL + (i + 1) * bw) - bx;
+      const topShade = i % 2 === 0 ? arena.platformFace : arena.platformFaceDark;
+      ctx.fillStyle = topShade;
+      ctx.fillRect(bx + 1, yF + 6, Math.max(1, bWidth - 2), 11);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(bx + 1, yF + 6, Math.max(1, bWidth - 2), 1);
+
+      // Staggered lower masonry course
+      const ox = Math.round(bw * 0.5);
+      const lbx = Math.max(xL, bx - ox);
+      const lEnd = Math.min(xL + w, lbx + bWidth);
+      ctx.fillStyle = i % 2 === 0 ? arena.platformFaceDark : arena.platformFace;
+      ctx.fillRect(lbx + 1, yF + 18, Math.max(1, lEnd - lbx - 2), dropH - 20);
+
+      // Mortar groove
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(bx, yF + 6, 1, 12);
+      ctx.fillRect(lbx, yF + 18, 1, dropH - 19);
+    }
+    // Horizontal mid-course mortar shadow
+    ctx.fillStyle = '#09090b';
+    ctx.fillRect(xL, yF + 17, w, 1);
+
+    // Arena-specific pixel-art front-edge signature accents!
+    if (arena.id === 'floating_dojo') {
+      // Gold corner temple caps + subtle jagged tapered rock spires underneath floating courtyard
+      ctx.fillStyle = '#e2a33a';
+      ctx.fillRect(xL, yF, 8, 8);
+      ctx.fillRect(xL + w - 8, yF, 8, 8);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(xL + 2, yF + 1, 4, 4);
+      ctx.fillRect(xL + w - 6, yF + 1, 4, 4);
+      for (let i = 0; i < 11; i++) {
+        const rx = Math.round(xL + 16 + i * ((w - 32) / 10));
+        const rh = 6 + ((i * 7) % 14);
+        ctx.fillStyle = i % 2 === 0 ? '#2b1e24' : '#1b1218';
+        ctx.fillRect(rx - 14, yF + dropH, 28, Math.round(rh * 0.55));
+        ctx.fillRect(rx - 8, yF + dropH + Math.round(rh * 0.55), 16, Math.round(rh * 0.45));
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(rx - 3, yF + dropH + rh, 6, 3);
+      }
+    } else if (arena.id === 'tournament_ring') {
+      // Gold-bordered crimson tournament relief panels!
+      for (let i = 0; i < 4; i++) {
+        const px = Math.round(xL + 36 + i * ((w - 72) / 3) - 24);
+        ctx.fillStyle = '#991b1b';
+        ctx.fillRect(px, yF + 8, 48, 16);
+        ctx.fillStyle = '#e2a33a';
+        ctx.fillRect(px, yF + 8, 48, 1);
+        ctx.fillRect(px, yF + 23, 48, 1);
+        ctx.fillRect(px + 20, yF + 12, 8, 8);
+        ctx.fillStyle = '#991b1b';
+        ctx.fillRect(px + 22, yF + 14, 4, 4);
+      }
+    } else if (arena.id === 'shibuya_night') {
+      // Pulsing neon magenta/cyan subway curb strip + wet grate vents
+      const pulse = 0.65 + Math.sin(time * 5) * 0.35;
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = '#ec4899';
+      ctx.fillRect(xL + 2, yF + 2, Math.floor(w * 0.5) - 4, 2);
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillRect(xL + Math.floor(w * 0.5) + 2, yF + 2, Math.floor(w * 0.5) - 4, 2);
+      ctx.restore();
+      for (let gx = xL + 28; gx < xL + w - 28; gx += 64) {
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(gx, yF + 10, 20, 12);
+        ctx.fillStyle = '#334155';
+        for (let s = 0; s < 5; s++) {
+          ctx.fillRect(gx + 2 + s * 4, yF + 11, 2, 10);
+        }
+      }
+    } else if (arena.id === 'volcanic_rift') {
+      // Glowing molten lava cracks along obsidian cliff lip + rugged rock underside
+      const glow = 0.6 + Math.sin(time * 4.2) * 0.35;
+      ctx.save();
+      ctx.globalAlpha = glow;
+      ctx.fillStyle = '#f97316';
+      for (let i = 0; i < 9; i++) {
+        const vx = Math.round(xL + 28 + i * ((w - 56) / 8));
+        ctx.fillRect(vx, yF + 6, 2, 10 + (i % 3) * 4);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(vx, yF + 6, 1, 5);
+        ctx.fillStyle = '#f97316';
+      }
+      ctx.restore();
+      for (let i = 0; i < 12; i++) {
+        const rx = Math.round(xL + 14 + i * ((w - 28) / 11));
+        const rh = 7 + ((i * 5) % 13);
+        ctx.fillStyle = '#140c0f';
+        ctx.fillRect(rx - 13, yF + dropH, 26, rh);
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(rx - 6, yF + dropH + rh, 12, 4);
+      }
+    } else if (arena.id === 'infinite_void') {
+      // Pulsing cyan/violet astral rune inlays along obsidian prism rim!
+      const glow = 0.55 + Math.sin(time * 3.2) * 0.35;
+      ctx.save();
+      ctx.globalAlpha = glow;
+      for (let rx = xL + 24; rx < xL + w - 24; rx += 42) {
+        ctx.fillStyle = (rx / 42) % 2 < 1 ? '#22d3ee' : '#a855f7';
+        ctx.fillRect(rx, yF + 10, 12, 2);
+        ctx.fillRect(rx + 5, yF + 7, 2, 8);
+      }
+      ctx.restore();
+      for (let i = 0; i < 7; i++) {
+        const rx = Math.round(xL + 38 + i * ((w - 76) / 6));
+        const bob = Math.round(Math.sin(time * 2 + i) * 2);
+        ctx.fillStyle = '#0c132b';
+        ctx.fillRect(rx - 12, yF + dropH + 2 + bob, 24, 6);
+        ctx.fillStyle = '#22d3ee';
+        ctx.fillRect(rx - 1, yF + dropH + 8 + bob, 2, 3);
+      }
+    }
+
+    // Crisp outer dark border around slab
+    ctx.fillStyle = '#09090b';
+    ctx.fillRect(xL - 1, yF, 1, dropH + 1);
+    ctx.fillRect(xL + w, yF, 1, dropH + 1);
+    if (!isFloating) {
+      ctx.fillRect(xL - 1, yF + dropH, w + 2, 2);
+    }
   }
 
   private drawBackProps(ctx: CanvasRenderingContext2D, arenaId: ArenaId, time: number): void {
@@ -597,11 +679,13 @@ export class ArenaRenderer {
         ctx.fillRect(px - 9, py - 4, 18, 5);
         const sway = Math.round(Math.sin(time * 2.5 + px) * 2);
         const lx = px + (p === left ? 9 : -17) + sway;
-        // Soft additive lantern halo!
+        // Soft pixel-stepped warm lantern halo!
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        drawPixelCircle(ctx, lx + 4, py - 46, 14, 'rgba(251,146,60,0.28)');
+        fillPixelCircle(ctx, lx + 4, py - 46, 14, 'rgba(251,146,60,0.24)');
         ctx.restore();
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(lx - 1, py - 53, 10, 13);
         ctx.fillStyle = '#fef08a';
         ctx.fillRect(lx, py - 52, 8, 11);
         ctx.fillStyle = '#f97316';
@@ -611,21 +695,21 @@ export class ArenaRenderer {
       for (const p of [left, right]) {
         const px = Math.round(p.sx);
         const py = Math.round(p.groundY);
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(px - 4, py - 79, 8, 79);
         ctx.fillStyle = '#334155';
         ctx.fillRect(px - 3, py - 78, 6, 78);
         ctx.fillRect(px - 9, py - 82, 18, 6);
         ctx.fillStyle = '#38bdf8';
         ctx.fillRect(px - 6, py - 76, 12, 3);
+        // Pixel-stepped streetlight cone
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = 'rgba(56,189,248,0.12)';
-        ctx.beginPath();
-        ctx.moveTo(px - 6, py - 74);
-        ctx.lineTo(px + 6, py - 74);
-        ctx.lineTo(px + 36, py);
-        ctx.lineTo(px - 36, py);
-        ctx.closePath();
-        ctx.fill();
+        ctx.fillStyle = 'rgba(56,189,248,0.10)';
+        for (let y = 0; y < 74; y += 4) {
+          const spread = 6 + Math.round((y / 74) * 28);
+          ctx.fillRect(px - spread, py - 74 + y, spread * 2, 4);
+        }
         ctx.restore();
       }
     } else if (arenaId === 'volcanic_rift') {
@@ -633,15 +717,14 @@ export class ArenaRenderer {
         const px = Math.round(p.sx);
         const py = Math.round(p.groundY);
         ctx.fillStyle = '#181014';
-        ctx.beginPath();
-        ctx.moveTo(px - 12, py);
-        ctx.lineTo(px - 3, py - 56);
-        ctx.lineTo(px + 6, py - 34);
-        ctx.lineTo(px + 13, py);
-        ctx.closePath();
-        ctx.fill();
+        ctx.fillRect(px - 10, py - 14, 20, 14);
+        ctx.fillRect(px - 7, py - 32, 14, 18);
+        ctx.fillRect(px - 4, py - 48, 8, 16);
+        ctx.fillRect(px - 2, py - 56, 4, 8);
         ctx.fillStyle = '#f97316';
-        ctx.fillRect(px - 3, py - 42, 3, 24);
+        ctx.fillRect(px - 2, py - 42, 2, 26);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(px - 2, py - 42, 1, 8);
       }
     } else if (arenaId === 'infinite_void') {
       for (const p of [left, right]) {
@@ -650,8 +733,10 @@ export class ArenaRenderer {
         const py = Math.round(p.groundY - 34 + bob);
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        drawPixelCircle(ctx, px, py, 16, 'rgba(34,211,238,0.28)');
+        fillPixelCircle(ctx, px, py, 16, 'rgba(34,211,238,0.22)');
         ctx.restore();
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(px - 5, py - 15, 10, 30);
         ctx.fillStyle = '#22d3ee';
         ctx.fillRect(px - 4, py - 14, 8, 28);
         ctx.fillStyle = '#e0f2fe';
@@ -664,24 +749,18 @@ export class ArenaRenderer {
     if (ringShrink <= 0.01) return;
     const safeHalfX = STAGE_HALF_X * (1 - ringShrink * 0.56);
     const safeHalfY = STAGE_HALF_Y * (1 - ringShrink * 0.45);
-    const pulse = 0.55 + Math.sin(time * 10) * 0.2;
+    const pulse = 0.55 + Math.sin(time * 10) * 0.25;
     const tl = project(-safeHalfX, -safeHalfY);
     const tr = project(safeHalfX, -safeHalfY);
     const br = project(safeHalfX, safeHalfY);
     const bl = project(-safeHalfX, safeHalfY);
 
     ctx.save();
-    ctx.strokeStyle = `rgba(244, 63, 94, ${pulse})`;
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    ctx.moveTo(tl.sx, tl.groundY);
-    ctx.lineTo(tr.sx, tr.groundY);
-    ctx.lineTo(br.sx, br.groundY);
-    ctx.lineTo(bl.sx, bl.groundY);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.fillStyle = `rgba(244, 63, 94, ${pulse})`;
+    drawPixelDashedLine(ctx, tl.sx, tl.groundY, tr.sx, tr.groundY, 6, 4, 2);
+    drawPixelDashedLine(ctx, tr.sx, tr.groundY, br.sx, br.groundY, 6, 4, 2);
+    drawPixelDashedLine(ctx, br.sx, br.groundY, bl.sx, bl.groundY, 6, 4, 2);
+    drawPixelDashedLine(ctx, bl.sx, bl.groundY, tl.sx, tl.groundY, 6, 4, 2);
     ctx.restore();
   }
 
@@ -691,7 +770,7 @@ export class ArenaRenderer {
     for (const w of this.weather) {
       ctx.fillStyle = w.color;
       if (arena.weather === 'rain') {
-        ctx.globalAlpha = 0.52;
+        ctx.globalAlpha = 0.48;
         ctx.fillRect(Math.round(w.x), Math.round(w.y), 1, 9);
         ctx.fillRect(Math.round(w.x - 1), Math.round(w.y + 6), 1, 6);
       } else {
@@ -702,7 +781,7 @@ export class ArenaRenderer {
     ctx.restore();
   }
 
-  // Subtle close-plane parallax silhouettes + cinematic edge vignette for true 2.5D depth!
+  // Crisp pixel-snapped edge framing + gentle cinematic vignette keeping fighters bright!
   public drawForegroundFraming(
     ctx: CanvasRenderingContext2D,
     arena: ArenaDef,
@@ -713,115 +792,49 @@ export class ArenaRenderer {
     ctx.save();
 
     if (arena.id === 'floating_dojo') {
-      // Drifting foreground torii corner posts + sakura branch silhouette
-      ctx.fillStyle = 'rgba(24, 9, 26, 0.72)';
-      ctx.fillRect(Math.round(-18 + pFg * 0.25), 0, 22, VIRTUAL_H);
-      ctx.fillRect(Math.round(VIRTUAL_W - 4 + pFg * 0.25), 0, 22, VIRTUAL_H);
-      ctx.fillStyle = 'rgba(253, 164, 175, 0.32)';
+      ctx.fillStyle = 'rgba(24, 9, 26, 0.56)';
+      ctx.fillRect(Math.round(-16 + pFg * 0.2), 0, 18, VIRTUAL_H);
+      ctx.fillRect(Math.round(VIRTUAL_W - 2 + pFg * 0.2), 0, 18, VIRTUAL_H);
+      ctx.fillStyle = 'rgba(253, 164, 175, 0.26)';
       const sway = Math.round(Math.sin(time * 1.4) * 3);
-      ctx.fillRect(Math.round(6 + pFg * 0.2 + sway), 10, 42, 8);
-      ctx.fillRect(Math.round(VIRTUAL_W - 48 + pFg * 0.2 - sway), 12, 42, 8);
+      ctx.fillRect(Math.round(4 + pFg * 0.16 + sway), 10, 36, 6);
+      ctx.fillRect(Math.round(VIRTUAL_W - 40 + pFg * 0.16 - sway), 12, 36, 6);
     } else if (arena.id === 'shibuya_night') {
-      // Close wet-glass neon edge streaks!
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(236, 72, 153, 0.16)';
-      ctx.fillRect(0, 0, 14, VIRTUAL_H);
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.16)';
-      ctx.fillRect(VIRTUAL_W - 14, 0, 14, VIRTUAL_H);
+      ctx.fillStyle = 'rgba(236, 72, 153, 0.12)';
+      ctx.fillRect(0, 0, 10, VIRTUAL_H);
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.12)';
+      ctx.fillRect(VIRTUAL_W - 10, 0, 10, VIRTUAL_H);
     } else if (arena.id === 'volcanic_rift') {
-      // Jagged basalt foreground shards framing bottom corners
-      ctx.fillStyle = 'rgba(18, 6, 8, 0.78)';
-      ctx.beginPath();
-      ctx.moveTo(0, VIRTUAL_H);
-      ctx.lineTo(0, VIRTUAL_H - 72);
-      ctx.lineTo(Math.round(38 + pFg * 0.2), VIRTUAL_H - 22);
-      ctx.lineTo(Math.round(58 + pFg * 0.2), VIRTUAL_H);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(VIRTUAL_W, VIRTUAL_H);
-      ctx.lineTo(VIRTUAL_W, VIRTUAL_H - 76);
-      ctx.lineTo(Math.round(VIRTUAL_W - 38 + pFg * 0.2), VIRTUAL_H - 24);
-      ctx.lineTo(Math.round(VIRTUAL_W - 58 + pFg * 0.2), VIRTUAL_H);
-      ctx.closePath();
-      ctx.fill();
+      ctx.fillStyle = 'rgba(18, 6, 8, 0.65)';
+      ctx.fillRect(0, VIRTUAL_H - 54, 14, 54);
+      ctx.fillRect(14, VIRTUAL_H - 30, 16, 30);
+      ctx.fillRect(30, VIRTUAL_H - 14, 16, 14);
+      ctx.fillRect(VIRTUAL_W - 14, VIRTUAL_H - 58, 14, 58);
+      ctx.fillRect(VIRTUAL_W - 30, VIRTUAL_H - 32, 16, 32);
+      ctx.fillRect(VIRTUAL_W - 46, VIRTUAL_H - 14, 16, 14);
     } else if (arena.id === 'infinite_void') {
       ctx.globalCompositeOperation = 'lighter';
-      const pulse = 0.12 + Math.sin(time * 2.2) * 0.05;
+      const pulse = 0.08 + Math.sin(time * 2.2) * 0.04;
       ctx.fillStyle = `rgba(168, 85, 247, ${pulse})`;
-      ctx.fillRect(0, 0, 22, VIRTUAL_H);
+      ctx.fillRect(0, 0, 16, VIRTUAL_H);
       ctx.fillStyle = `rgba(56, 189, 248, ${pulse})`;
-      ctx.fillRect(VIRTUAL_W - 22, 0, 22, VIRTUAL_H);
+      ctx.fillRect(VIRTUAL_W - 16, 0, 16, VIRTUAL_H);
     }
 
-    // Subtle cinematic edge vignette (keeps center crisp and bright!)
+    // Subtle crisp stepped border vignette keeping center bright and readable
     ctx.globalCompositeOperation = 'source-over';
-    const vig = ctx.createRadialGradient(
-      VIRTUAL_W / 2,
-      VIRTUAL_H / 2,
-      VIRTUAL_W * 0.28,
-      VIRTUAL_W / 2,
-      VIRTUAL_H / 2,
-      VIRTUAL_W * 0.62
-    );
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(3,5,14,0.42)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+    ctx.fillStyle = 'rgba(3,5,14,0.16)';
+    ctx.fillRect(0, 0, VIRTUAL_W, 18);
+    ctx.fillRect(0, VIRTUAL_H - 18, VIRTUAL_W, 18);
+    ctx.fillRect(0, 18, 18, VIRTUAL_H - 36);
+    ctx.fillRect(VIRTUAL_W - 18, 18, 18, VIRTUAL_H - 36);
+    ctx.fillStyle = 'rgba(3,5,14,0.22)';
+    ctx.fillRect(0, 0, VIRTUAL_W, 6);
+    ctx.fillRect(0, VIRTUAL_H - 6, VIRTUAL_W, 6);
 
     ctx.restore();
   }
-}
-
-function drawPixelCircle(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  radius: number,
-  color: string
-): void {
-  ctx.fillStyle = color;
-  for (let y = -radius; y <= radius; y += 2) {
-    const span = Math.round(Math.sqrt(radius * radius - y * y));
-    ctx.fillRect(Math.round(cx - span), Math.round(cy + y), span * 2, 2);
-  }
-}
-
-function drawMountainStrip(
-  ctx: CanvasRenderingContext2D,
-  baseY: number,
-  maxH: number,
-  color: string,
-  freq: number,
-  offsetX = 0
-): void {
-  ctx.fillStyle = color;
-  for (let x = -24; x < VIRTUAL_W + 24; x += 8) {
-    const wx = x - offsetX;
-    const h = Math.round(
-      Math.abs(Math.sin(wx * freq)) * maxH + Math.abs(Math.cos(wx * freq * 2.3)) * (maxH * 0.35)
-    );
-    ctx.fillRect(x, baseY - h, 8, h + 46);
-  }
-}
-
-function drawMiniIsland(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  rock: string,
-  roof: string
-): void {
-  const ix = Math.round(cx);
-  ctx.fillStyle = rock;
-  ctx.fillRect(ix - 20, cy, 40, 7);
-  ctx.fillRect(ix - 13, cy + 7, 26, 7);
-  ctx.fillRect(ix - 6, cy + 14, 12, 7);
-  ctx.fillStyle = roof;
-  ctx.fillRect(ix - 10, cy - 11, 20, 4);
-  ctx.fillRect(ix - 7, cy - 18, 14, 4);
-  ctx.fillStyle = '#fef08a';
-  ctx.fillRect(ix - 3, cy - 7, 6, 7);
 }
 
 function lerpColor(hexA: string, hexB: string, t: number): string {

@@ -27,19 +27,19 @@ const FighterSpritePreview: React.FC<{ id: FighterId; facing: 1 | -1 }> = ({ id,
       const hd = getHdSprite(id);
       if (hd) {
         const breathe = 1 + Math.sin(t * 4.2) * 0.025;
-        const targetH = canvas.height - 16;
-        const scale = targetH / hd.h;
+        // Integer-friendly nearest-neighbor showcase scale anchored straight to boot row!
+        const scale = Math.max(1, (canvas.height - 20) / Math.max(48, hd.contentH));
         const drawW = hd.w * scale;
         const drawH = hd.h * scale;
         ctx.save();
-        ctx.translate(canvas.width / 2, canvas.height - 8);
+        ctx.translate(Math.round(canvas.width / 2), canvas.height - 10);
         // Ground shadow
         ctx.fillStyle = 'rgba(0,0,0,0.48)';
         ctx.beginPath();
-        ctx.ellipse(0, 1, Math.min(46, drawW * 0.42), 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 1, Math.min(46, hd.contentW * scale * 0.44), 6, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.scale(facing * (1 - (breathe - 1) * 0.5), breathe);
-        ctx.drawImage(hd.img, -drawW / 2, -drawH, drawW, drawH);
+        ctx.drawImage(hd.img, -hd.anchorX * scale, -hd.anchorY * scale, drawW, drawH);
         ctx.restore();
       } else {
         const pose = Math.floor(t * 3) % 2 === 0 ? 'idle0' : 'idle1';
@@ -401,7 +401,10 @@ const RIVALRY_PRESETS: Array<{ label: string; p1: FighterId; p2: FighterId }> = 
                 className={`arena-card ${active ? 'active' : ''}`}
                 style={{
                   borderColor: active ? a.accentColor : 'rgba(255,255,255,0.16)',
-                  background: `linear-gradient(180deg, ${a.skyTop} 0%, ${a.skyMid} 52%, ${a.platformTop} 53%, ${a.platformFace} 100%)`,
+                  backgroundImage: `linear-gradient(180deg, rgba(6,8,18,0.18) 0%, rgba(6,8,18,0.58) 65%, rgba(6,8,18,0.86) 100%), url('/arenas/${a.id}_sky.png')`,
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center',
+                  imageRendering: 'pixelated',
                 }}
                 onClick={() => onChangeArena(a.id)}
               >
