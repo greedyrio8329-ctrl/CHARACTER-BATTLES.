@@ -77,6 +77,55 @@ export const SFX_SLOT_LABELS: Array<{ slot: SfxSlot; label: string }> = [
   { slot: 'ko', label: 'K.O. Finisher' },
 ];
 
+/**
+ * Peak-normalize every loaded sample to 0.92 and trim dead leading silence so
+ * every punch, slash, clash, boom, riser, and zip lands instantly & hits hard!
+ * (Raw CC0 WAVs measured -11 to -18 dBFS peak with up to 392ms leading air.)
+ */
+function masterSample(ctx: AudioContext, buf: AudioBuffer): AudioBuffer {
+  const chs = buf.numberOfChannels;
+  const len = buf.length;
+  if (len === 0 || chs === 0) return buf;
+
+  let peak = 0;
+  for (let c = 0; c < chs; c++) {
+    const data = buf.getChannelData(c);
+    for (let i = 0; i < len; i++) {
+      const a = Math.abs(data[i]);
+      if (a > peak) peak = a;
+    }
+  }
+  if (peak < 0.0005) return buf;
+
+  // Trim leading silence below 4% of peak (leaving a tiny 1ms safety cushion)
+  const thr = peak * 0.04;
+  let start = 0;
+  outer: for (let i = 0; i < len; i++) {
+    for (let c = 0; c < chs; c++) {
+      if (Math.abs(buf.getChannelData(c)[i]) >= thr) {
+        start = Math.max(0, i - Math.floor(buf.sampleRate * 0.001));
+        break outer;
+      }
+    }
+  }
+  // Never trim too close to the end of ultra-short files
+  if (len - start < Math.floor(buf.sampleRate * 0.02)) start = 0;
+
+  const outLen = len - start;
+  const out = ctx.createBuffer(chs, outLen, buf.sampleRate);
+  const gain = Math.min(6.0, 0.92 / peak);
+  for (let c = 0; c < chs; c++) {
+    const src = buf.getChannelData(c);
+    const dst = out.getChannelData(c);
+    for (let i = 0; i < outLen; i++) {
+      // Soft clip so boosted transients stay crisp and punchy without harsh digital clipping
+      const s = src[start + i] * gain;
+      dst[i] = Math.tanh(s * 1.15) * 0.94;
+    }
+  }
+  return out;
+}
+
 class AnimeAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -89,7 +138,7 @@ class AnimeAudioEngine {
   private loadedCount = 0;
 
   private muted = false;
-  private volume = 0.7;
+  private volume = 0.85;
   private bgmEnabled = false;
   private bgmTimer: number | null = null;
   private bgmStep = 0;
@@ -109,12 +158,13 @@ class AnimeAudioEngine {
         if (!AudioCtx) return null;
         this.ctx = new AudioCtx();
 
+        // Crisp punchy arcade bus limiter (preserves attack transients instead of squashing them!)
         this.compressor = this.ctx.createDynamicsCompressor();
-        this.compressor.threshold.value = -12;
-        this.compressor.knee.value = 16;
-        this.compressor.ratio.value = 7;
-        this.compressor.attack.value = 0.003;
-        this.compressor.release.value = 0.14;
+        this.compressor.threshold.value = -8;
+        this.compressor.knee.value = 10;
+        this.compressor.ratio.value = 4;
+        this.compressor.attack.value = 0.002;
+        this.compressor.release.value = 0.085;
 
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.value = this.volume;
@@ -122,20 +172,20 @@ class AnimeAudioEngine {
         this.compressor.connect(this.masterGain);
         this.masterGain.connect(this.ctx.destination);
 
-        // Stereo arena impulse reverb
+        // Tight short arena slap reverb (0.34s steep decay — punchy, never muddy!)
         const rate = this.ctx.sampleRate;
-        const irLen = Math.floor(rate * 0.9);
+        const irLen = Math.floor(rate * 0.34);
         const ir = this.ctx.createBuffer(2, irLen, rate);
         for (let ch = 0; ch < 2; ch++) {
           const d = ir.getChannelData(ch);
           for (let i = 0; i < irLen; i++) {
-            d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 3.0) * 0.48;
+            d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 4.4) * 0.36;
           }
         }
         this.reverbNode = this.ctx.createConvolver();
         this.reverbNode.buffer = ir;
         const send = this.ctx.createGain();
-        send.gain.value = 0.24;
+        send.gain.value = 0.14;
         this.reverbNode.connect(send);
         send.connect(this.compressor);
       }
@@ -146,7 +196,7 @@ class AnimeAudioEngine {
       }
 
       if (!this.noiseBuffer && this.ctx) {
-        const len = Math.floor(this.ctx.sampleRate * 1.4);
+        const len = Math.floor(this.ctx.sampleRate * 0.5);
         const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
         const d = buf.getChannelData(0);
         for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
@@ -174,7 +224,7 @@ class AnimeAudioEngine {
           const arr = await res.arrayBuffer();
           if (!this.ctx) return;
           const decoded = await this.ctx.decodeAudioData(arr.slice(0));
-          this.buffers.set(key, decoded);
+          this.buffers.set(key, masterSample(this.ctx, decoded));
           this.loadedCount++;
         } catch {
           // Safe fallback to synth layer
@@ -208,14 +258,14 @@ class AnimeAudioEngine {
   public previewSlot(slot: SfxSlot): void {
     this.unlock();
     switch (slot) {
-      case 'punch_light': this.playHit(false, 0); break;
-      case 'punch_heavy': this.playHit(true, 0); break;
+      case 'punch_light': this.playHit(false, 0, 1); break;
+      case 'punch_heavy': this.playHit(true, 0, 4); break;
       case 'slash': this.playSlash(0, false); break;
       case 'sword_clash': this.playSwordClash(0); break;
       case 'spring': this.playRubberSnap(0); break;
       case 'poof': this.playClonePoof(0); break;
       case 'odm_zip': this.playOdmZip(0); break;
-      case 'spin': this.playSample('spin', 0.7, 1.0, 0, 0.25); break;
+      case 'spin': this.playSample('spin', 0.85, 1.0, 0, 0.1); break;
       case 'teleport': this.playTeleport(0); break;
       case 'beam_charge': this.playBeamCharge(0); break;
       case 'beam': this.playBeam(0); break;
@@ -225,7 +275,7 @@ class AnimeAudioEngine {
       case 'gong': this.playShrineGong(); break;
       case 'serious_punch': this.playSeriousPunch(0); break;
       case 'ko': this.playKo(); break;
-      case 'arrow': this.playSample('arrow', 0.85, 1.0, 0, 0.25); break;
+      case 'arrow': this.playArrow(0); break;
       case 'block': this.playBlock(0); break;
     }
   }
@@ -238,7 +288,7 @@ class AnimeAudioEngine {
     return true;
   }
 
-  private makeBus(pan = 0, wet = 0.16): GainNode | null {
+  private makeBus(pan = 0, wet = 0.08): GainNode | null {
     const ctx = this.ensureContext();
     if (!ctx || !this.compressor) return null;
     const g = ctx.createGain();
@@ -262,10 +312,10 @@ class AnimeAudioEngine {
 
   private playBuffer(
     buf: AudioBuffer,
-    gainVal = 0.75,
+    gainVal = 0.78,
     rate = 1.0,
     pan = 0,
-    wet = 0.2,
+    wet = 0.08,
     maxDur?: number
   ): void {
     try {
@@ -287,10 +337,10 @@ class AnimeAudioEngine {
 
   private playSample(
     key: string,
-    gainVal = 0.75,
+    gainVal = 0.78,
     rate = 1.0,
     pan = 0,
-    wet = 0.22,
+    wet = 0.08,
     maxDur?: number
   ): boolean {
     const buf = this.buffers.get(key);
@@ -299,11 +349,52 @@ class AnimeAudioEngine {
     return true;
   }
 
-  private maybeCustom(slot: SfxSlot, pan = 0, gainVal = 0.9): boolean {
+  private maybeCustom(slot: SfxSlot, pan = 0, gainVal = 0.92): boolean {
     const custom = this.customBuffers.get(slot);
     if (!custom) return false;
-    this.playBuffer(custom, gainVal, 0.97 + Math.random() * 0.06, pan, 0.22);
+    this.playBuffer(custom, gainVal, 0.97 + Math.random() * 0.06, pan, 0.1);
     return true;
+  }
+
+  /** Tight arcade slap/crack transient layered on hits so every strike cuts through! */
+  private playArcadeSnap(heavy: boolean, pan = 0, combo = 1): void {
+    try {
+      const ctx = this.ensureContext();
+      const out = this.makeBus(pan, 0.04);
+      if (!ctx || !out || !this.noiseBuffer) return;
+      const t = ctx.currentTime;
+      const pitchBoost = 1 + Math.min(8, Math.max(0, combo - 1)) * 0.055;
+
+      // 1. Sub-bass chest punch drop
+      const sub = ctx.createOscillator();
+      sub.type = 'triangle';
+      sub.frequency.setValueAtTime((heavy ? 185 : 225) * pitchBoost, t);
+      sub.frequency.exponentialRampToValueAtTime(heavy ? 36 : 58, t + (heavy ? 0.16 : 0.075));
+      const sg = ctx.createGain();
+      sg.gain.setValueAtTime(heavy ? 0.62 : 0.34, t);
+      sg.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.17 : 0.085));
+      sub.connect(sg);
+      sg.connect(out);
+      sub.start(t);
+      sub.stop(t + (heavy ? 0.18 : 0.095));
+
+      // 2. High-mid filtered noise whip crack (Street Fighter / DBFZ crunch!)
+      const n = ctx.createBufferSource();
+      n.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime((heavy ? 2400 : 3200) * pitchBoost, t);
+      bp.Q.value = 1.2;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(heavy ? 0.38 : 0.24, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.065 : 0.036));
+      n.connect(bp);
+      bp.connect(ng);
+      ng.connect(out);
+      n.start(t, Math.random() * 0.12, heavy ? 0.07 : 0.04);
+    } catch {
+      // Ignore Web Audio scheduling errors
+    }
   }
 
   public unlock(): void {
@@ -335,246 +426,320 @@ class AnimeAudioEngine {
     return this.bgmEnabled;
   }
 
-  public playUiClick(pitch = 620): void {
+  public playUiClick(pitch = 660): void {
     try {
       const ctx = this.ensureContext();
-      const out = this.makeBus(0, 0.08);
+      const out = this.makeBus(0, 0.04);
       if (!ctx || !out) return;
       const t = ctx.currentTime;
       const osc = ctx.createOscillator();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(pitch, t);
-      osc.frequency.exponentialRampToValueAtTime(pitch * 1.45, t + 0.04);
+      osc.frequency.exponentialRampToValueAtTime(pitch * 1.5, t + 0.035);
       const g = ctx.createGain();
-      g.gain.setValueAtTime(0.14, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      g.gain.setValueAtTime(0.16, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
       osc.connect(g);
       g.connect(out);
       osc.start(t);
-      osc.stop(t + 0.07);
+      osc.stop(t + 0.06);
     } catch {
       // Never block UI navigation or match start on Web Audio failures
     }
   }
 
-  public playHit(heavy = false, pan = 0): void {
-    if (!this.throttle(heavy ? 'hitH' : 'hitL', heavy ? 38 : 26)) return;
+  public playHit(heavy = false, pan = 0, combo = 1): void {
+    if (!this.throttle(heavy ? 'hitH' : 'hitL', heavy ? 32 : 24)) return;
     const slot: SfxSlot = heavy ? 'punch_heavy' : 'punch_light';
     if (this.maybeCustom(slot, pan)) return;
 
-    const jit = 0.9 + Math.random() * 0.2;
-    const played = heavy
-      ? this.playSample(Math.random() > 0.5 ? 'punch_h1' : 'punch_h2', 0.95, jit, pan, 0.28)
-      : this.playSample('punch_m1', 0.68, jit + 0.08, pan, 0.14);
+    const climb = Math.min(0.42, Math.max(0, combo - 1) * 0.045);
+    const rate = (heavy ? 0.94 : 1.02) + climb + (Math.random() - 0.5) * 0.08;
+    // Always fire crisp arcade snap + normalized real punch sample together!
+    this.playArcadeSnap(heavy, pan, combo);
     if (heavy) {
-      this.playSample('impact_deep', 0.72, 0.96, pan, 0.36);
-    } else if (!played) {
-      this.playSynthThud(false, pan);
+      this.playSample(Math.random() > 0.5 ? 'punch_h1' : 'punch_h2', 0.85, rate, pan, 0.12, 0.45);
+      this.playSample('impact_heavy', 0.62, 0.96 + climb * 0.3, pan, 0.14, 0.35);
+    } else {
+      this.playSample('punch_m1', 0.68, rate, pan, 0.06, 0.25);
     }
   }
 
   public playSwordClash(pan = 0): void {
-    if (!this.throttle('clash', 80)) return;
+    if (!this.throttle('clash', 65)) return;
     if (this.maybeCustom('sword_clash', pan)) return;
-    const ok = this.playSample('sword_clash', 0.95, 0.94 + Math.random() * 0.14, pan, 0.38, 0.8);
-    this.playSample(Math.random() > 0.5 ? 'metal_h1' : 'metal_h2', 0.85, 1.05, pan, 0.3);
-    if (!ok) this.playSlash(pan, false);
+    this.playSample('sword_clash', 0.88, 1.0 + (Math.random() - 0.5) * 0.12, pan, 0.18, 0.65);
+    this.playSample(Math.random() > 0.5 ? 'metal_h1' : 'metal_h2', 0.72, 1.12, pan, 0.14, 0.32);
+    // Crisp high anime steel ring transient!
+    try {
+      const ctx = this.ensureContext();
+      const out = this.makeBus(pan, 0.14);
+      if (ctx && out) {
+        const t = ctx.currentTime;
+        for (const freq of [1480, 2220]) {
+          const o = ctx.createOscillator();
+          o.type = 'square';
+          o.frequency.setValueAtTime(freq + (Math.random() - 0.5) * 60, t);
+          o.frequency.exponentialRampToValueAtTime(freq * 0.88, t + 0.16);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.08, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+          o.connect(g);
+          g.connect(out);
+          o.start(t);
+          o.stop(t + 0.19);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  public playWallBounce(pan = 0): void {
+    if (!this.throttle('wallb', 70)) return;
+    this.playArcadeSnap(true, pan, 1);
+    this.playSample('impact_deep', 0.82, 0.88, pan, 0.16, 0.45);
+    this.playSample('boom_hit', 0.48, 1.15, pan, 0.12, 0.3);
   }
 
   public playSeriousPunch(pan = 0): void {
     if (this.maybeCustom('serious_punch', pan)) return;
-    const s1 = this.playSample('cine_slam', 1.0, 0.92, pan, 0.52);
-    this.playSample('sub_drop', 0.95, 0.95, pan, 0.4);
-    this.playSample('boom_drop', 0.72, 0.88, pan, 0.48);
-    if (!s1) this.playExplosion(pan);
+    this.playArcadeSnap(true, pan, 1);
+    this.playSample('cine_slam', 0.95, 0.96, pan, 0.24, 1.8);
+    this.playSample('sub_drop', 0.85, 0.95, pan, 0.18, 1.4);
+    this.playSample('boom_drop', 0.65, 0.9, pan, 0.22, 1.6);
   }
 
   public playRubberSnap(pan = 0): void {
-    if (!this.throttle('rubber', 55)) return;
+    if (!this.throttle('rubber', 50)) return;
     if (this.maybeCustom('spring', pan)) return;
-    this.playSample('spring', 0.88, 1.25 + Math.random() * 0.22, pan, 0.18, 0.35);
-    this.playSample('swish', 0.7, 1.15, pan, 0.14);
+    this.playSample('spring', 0.85, 1.28 + Math.random() * 0.2, pan, 0.08, 0.3);
+    this.playSample('swish', 0.62, 1.2, pan, 0.06, 0.2);
   }
 
   public playSlash(pan = 0, cursed = false): void {
-    if (!this.throttle('slash', 38)) return;
+    if (!this.throttle('slash', 32)) return;
     if (this.maybeCustom('slash', pan)) return;
-    const rate = cursed ? 0.78 + Math.random() * 0.12 : 0.95 + Math.random() * 0.22;
-    this.playSample(cursed ? 'swipe' : 'whoosh', 0.78, rate, pan, 0.2);
-    this.playSample(Math.random() > 0.5 ? 'metal_h1' : 'metal_h2', cursed ? 0.58 : 0.72, rate, pan, 0.28);
-    if (cursed) this.playSample('whoosh_cuts', 0.52, 0.92, pan, 0.28, 0.55);
+    const rate = cursed ? 0.86 + Math.random() * 0.12 : 1.05 + Math.random() * 0.2;
+    this.playSample(cursed ? 'swipe' : 'whoosh', 0.72, rate, pan, 0.08, 0.25);
+    this.playSample(Math.random() > 0.5 ? 'metal_h1' : 'metal_h2', cursed ? 0.5 : 0.62, rate + 0.1, pan, 0.1, 0.22);
   }
 
   public playWaterWave(pan = 0): void {
-    if (!this.throttle('water', 60)) return;
-    this.playSample('swish', 0.8, 0.72, pan, 0.32);
-    this.playSample('rev_whoosh', 0.65, 1.15, pan, 0.3);
+    if (!this.throttle('water', 55)) return;
+    this.playSample('swish', 0.78, 0.85, pan, 0.14, 0.3);
     this.playSlash(pan, false);
   }
 
   public playFireBurst(pan = 0): void {
-    if (!this.throttle('fire', 65)) return;
-    this.playSample('boom_hit', 0.82, 1.1, pan, 0.38);
-    this.playSample('whoosh', 0.85, 0.62, pan, 0.36);
+    if (!this.throttle('fire', 55)) return;
+    this.playSample('boom_hit', 0.78, 1.15, pan, 0.16, 0.55);
+    this.playSample('whoosh', 0.7, 0.7, pan, 0.12, 0.35);
   }
 
   public playChidori(pan = 0): void {
     if (this.maybeCustom('lightning', pan)) return;
-    this.playSample(Math.random() > 0.5 ? 'lightning1' : 'lightning2', 0.88, 1.15, pan, 0.32, 0.7);
-    this.playSample('cine_thunder', 0.72, 1.1, pan, 0.35, 0.85);
-    this.playSample('zip_in', 0.78, 1.25, pan, 0.2);
+    this.playSample(Math.random() > 0.5 ? 'lightning1' : 'lightning2', 0.82, 1.2, pan, 0.14, 0.6);
+    this.playSample('zip_in', 0.76, 1.28, pan, 0.08, 0.28);
   }
 
   public playClonePoof(pan = 0): void {
-    if (!this.throttle('poof', 45)) return;
+    if (!this.throttle('poof', 40)) return;
     if (this.maybeCustom('poof', pan)) return;
-    const ok = this.playSample('poof', 0.95, 0.95 + Math.random() * 0.2, pan, 0.2);
-    if (!ok) this.playSynthThud(false, pan);
+    this.playSample('poof', 0.88, 1.02 + Math.random() * 0.18, pan, 0.08, 0.45);
   }
 
   public playOdmZip(pan = 0): void {
-    if (!this.throttle('odm', 70)) return;
+    if (!this.throttle('odm', 65)) return;
     if (this.maybeCustom('odm_zip', pan)) return;
-    this.playSample('zip_in', 0.92, 1.15 + Math.random() * 0.15, pan, 0.2);
-    this.playSample('whoosh', 0.72, 1.25, pan, 0.18);
+    this.playSample('zip_in', 0.86, 1.2 + Math.random() * 0.14, pan, 0.08, 0.25);
+    this.playSample('whoosh', 0.62, 1.32, pan, 0.06, 0.2);
   }
 
   public playTeleport(pan = 0): void {
-    if (!this.throttle('tp', 48)) return;
+    if (!this.throttle('tp', 42)) return;
     if (this.maybeCustom('teleport', pan)) return;
-    this.playSample('burst', 0.72, 1.45, pan, 0.2, 0.25);
-    this.playSample('swipe', 0.65, 1.35, pan, 0.15);
+    // Iconic instant DBZ IT snap!
+    this.playSample('burst', 0.68, 1.55, pan, 0.06, 0.18);
+    this.playSample('swipe', 0.72, 1.5, pan, 0.05, 0.14);
+    try {
+      const ctx = this.ensureContext();
+      const out = this.makeBus(pan, 0.04);
+      if (ctx && out) {
+        const t = ctx.currentTime;
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(1600, t);
+        o.frequency.exponentialRampToValueAtTime(340, t + 0.055);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.18, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+        o.connect(g);
+        g.connect(out);
+        o.start(t);
+        o.stop(t + 0.065);
+      }
+    } catch {
+      // ignore
+    }
   }
 
   public playVoidWarp(pan = 0): void {
-    this.playSample('sub_drop', 0.92, 1.1, pan, 0.58);
-    this.playSample('magic', 0.82, 0.85, pan, 0.52, 0.9);
-    this.playSample('shimmer', 0.62, 0.75, pan, 0.48);
+    this.playSample('sub_drop', 0.88, 1.08, pan, 0.24, 1.2);
+    this.playSample('magic', 0.76, 0.92, pan, 0.22, 0.8);
+    this.playSample('shimmer', 0.56, 0.82, pan, 0.2, 0.7);
   }
 
   public playShrineGong(): void {
     if (this.maybeCustom('gong', 0)) return;
-    this.playSample(Math.random() > 0.5 ? 'gong1' : 'gong2', 0.95, 0.92, 0, 0.62, 2.2);
-    this.playSample('cine_metal', 0.78, 0.82, 0, 0.55);
+    this.playSample(Math.random() > 0.5 ? 'gong1' : 'gong2', 0.9, 0.95, 0, 0.28, 2.0);
+    this.playSample('cine_metal', 0.66, 0.88, 0, 0.24, 1.6);
   }
 
   public playBlock(pan = 0): void {
-    if (!this.throttle('block', 45)) return;
+    if (!this.throttle('block', 38)) return;
     if (this.maybeCustom('block', pan)) return;
-    this.playSample('metal_h1', 0.7, 1.35, pan, 0.18);
+    this.playSample('metal_h1', 0.74, 1.4, pan, 0.08, 0.16);
+    try {
+      const ctx = this.ensureContext();
+      const out = this.makeBus(pan, 0.08);
+      if (ctx && out) {
+        const t = ctx.currentTime;
+        const o = ctx.createOscillator();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(1180, t);
+        o.frequency.exponentialRampToValueAtTime(840, t + 0.08);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.14, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+        o.connect(g);
+        g.connect(out);
+        o.start(t);
+        o.stop(t + 0.1);
+      }
+    } catch {
+      // ignore
+    }
   }
 
   public playDash(pan = 0): void {
-    if (!this.throttle('dash', 45)) return;
-    this.playSample('whoosh', 0.52, 1.1 + Math.random() * 0.25, pan, 0.12);
+    if (!this.throttle('dash', 40)) return;
+    this.playSample('whoosh', 0.62, 1.24 + Math.random() * 0.2, pan, 0.06, 0.2);
   }
 
   public playProjectile(pan = 0): void {
-    if (!this.throttle('proj', 38)) return;
-    this.playSample('swish', 0.62, 1.2 + Math.random() * 0.22, pan, 0.16);
+    if (!this.throttle('proj', 34)) return;
+    this.playSample('swish', 0.65, 1.28 + Math.random() * 0.22, pan, 0.07, 0.18);
   }
 
   public playBeamCharge(pan = 0): void {
     if (this.maybeCustom('beam_charge', pan)) return;
-    this.playSample('riser', 0.88, 1.25, pan, 0.36, 0.9);
-    this.playSample('rev_whoosh', 0.75, 1.0, pan, 0.3);
+    this.playSample('riser', 0.78, 1.35, pan, 0.14, 0.6);
+    // Immediate rising anime energy whine (zero wait!)
+    try {
+      const ctx = this.ensureContext();
+      const out = this.makeBus(pan, 0.12);
+      if (!ctx || !out) return;
+      const t = ctx.currentTime;
+      for (const f0 of [240, 360]) {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(f0, t);
+        o.frequency.exponentialRampToValueAtTime(f0 * 3.1, t + 0.42);
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'bandpass';
+        lp.frequency.setValueAtTime(f0 * 2, t);
+        lp.frequency.exponentialRampToValueAtTime(f0 * 5, t + 0.42);
+        lp.Q.value = 2.0;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.02, t);
+        g.gain.linearRampToValueAtTime(0.16, t + 0.36);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.44);
+        o.connect(lp);
+        lp.connect(g);
+        g.connect(out);
+        o.start(t);
+        o.stop(t + 0.45);
+      }
+    } catch {
+      // ignore
+    }
   }
 
   public playBeam(pan = 0): void {
     if (this.maybeCustom('beam', pan)) return;
-    this.playSample('boom_drop', 0.88, 0.95, pan, 0.45);
-    this.playSample('cine_thunder', 0.7, 0.82, pan, 0.42, 1.3);
+    this.playSample('boom_drop', 0.85, 1.0, pan, 0.2, 1.3);
+    this.playSample('cine_thunder', 0.58, 0.9, pan, 0.18, 1.1);
 
-    // Layer detuned sawtooth energy beam roar on top of real bass samples!
+    // Bright aggressive energy roar sweeping cleanly without drowning in mud!
     try {
       const ctx = this.ensureContext();
-      const out = this.makeBus(pan, 0.36);
+      const out = this.makeBus(pan, 0.16);
       if (!ctx || !out) return;
       const t = ctx.currentTime;
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(3400, t);
-      lp.frequency.exponentialRampToValueAtTime(750, t + 1.05);
+      lp.frequency.setValueAtTime(4800, t);
+      lp.frequency.exponentialRampToValueAtTime(1350, t + 1.05);
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.01, t);
-      g.gain.linearRampToValueAtTime(0.24, t + 0.05);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
+      g.gain.linearRampToValueAtTime(0.26, t + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 1.08);
       lp.connect(g);
       g.connect(out);
-      for (const f of [110, 114, 220]) {
+      for (const f of [110, 165, 224]) {
         const o = ctx.createOscillator();
         o.type = 'sawtooth';
-        o.frequency.setValueAtTime(f * 0.9, t);
-        o.frequency.linearRampToValueAtTime(f * 1.4, t + 0.14);
-        o.frequency.linearRampToValueAtTime(f, t + 1.05);
+        o.frequency.setValueAtTime(f * 0.95, t);
+        o.frequency.linearRampToValueAtTime(f * 1.45, t + 0.1);
+        o.frequency.linearRampToValueAtTime(f * 1.05, t + 1.05);
         o.connect(lp);
         o.start(t);
-        o.stop(t + 1.12);
+        o.stop(t + 1.1);
       }
     } catch {
-      // Ignore Web Audio scheduling errors
+      // ignore
     }
   }
 
   public playExplosion(pan = 0): void {
-    if (!this.throttle('boom', 60)) return;
+    if (!this.throttle('boom', 50)) return;
     if (this.maybeCustom('explosion', pan)) return;
-    const ok = this.playSample('boom_hit', 0.92, 0.92 + Math.random() * 0.16, pan, 0.48);
-    this.playSample('impact_heavy', 0.78, 0.88, pan, 0.36);
-    if (!ok) this.playSynthThud(true, pan);
+    this.playArcadeSnap(true, pan, 1);
+    this.playSample('boom_hit', 0.88, 0.98 + Math.random() * 0.14, pan, 0.2, 0.85);
+    this.playSample('impact_deep', 0.65, 0.9, pan, 0.16, 0.6);
   }
 
   public playTransform(pan = 0): void {
     if (this.maybeCustom('transform', pan)) return;
-    this.playSample('cine_drum', 0.95, 0.98, pan, 0.48);
-    this.playSample('shimmer', 0.86, 1.0, pan, 0.45);
-    this.playSample('burst', 0.85, 0.88, pan, 0.42);
-    this.playSample('drum_loud', 0.8, 0.92, pan, 0.32);
+    this.playSample('cine_drum', 0.88, 1.02, pan, 0.22, 1.2);
+    this.playSample('shimmer', 0.78, 1.08, pan, 0.2, 0.9);
+    this.playSample('burst', 0.82, 0.96, pan, 0.16, 0.65);
+    this.playSample('drum_loud', 0.72, 0.96, pan, 0.14, 0.5);
   }
 
   public playKo(): void {
     if (this.maybeCustom('ko', 0)) return;
-    this.playSample('cine_slam', 1.0, 0.9, 0, 0.62);
-    this.playSample('gong1', 0.88, 0.92, 0, 0.58, 2.2);
-    this.playSample('cine_drum', 0.85, 0.85, 0, 0.52);
+    this.playArcadeSnap(true, 0, 1);
+    this.playSample('cine_slam', 0.95, 0.92, 0, 0.28, 2.0);
+    this.playSample('gong1', 0.82, 0.95, 0, 0.26, 2.0);
+    this.playSample('sub_drop', 0.78, 0.92, 0, 0.2, 1.5);
   }
 
   public playLightning(pan = 0): void {
-    if (!this.throttle('zap', 48)) return;
-    this.playSample(Math.random() > 0.5 ? 'lightning1' : 'lightning2', 0.92, 1.0, pan, 0.4, 0.85);
-    this.playSample('cine_thunder', 0.78, 1.0, pan, 0.42, 1.0);
+    if (!this.throttle('zap', 42)) return;
+    this.playSample(Math.random() > 0.5 ? 'lightning1' : 'lightning2', 0.82, 1.08, pan, 0.16, 0.7);
+    this.playSample('cine_thunder', 0.62, 1.05, pan, 0.16, 0.85);
   }
 
   public playVictory(): void {
-    this.playSample('shimmer', 0.85, 1.1, 0, 0.52);
-    this.playSample('cine_drum', 0.82, 1.05, 0, 0.45);
-    this.playSample('drum_loud', 0.75, 1.0, 0, 0.32);
+    this.playSample('shimmer', 0.82, 1.15, 0, 0.24, 1.1);
+    this.playSample('cine_drum', 0.76, 1.08, 0, 0.2, 1.0);
+    this.playSample('drum_loud', 0.72, 1.04, 0, 0.14, 0.6);
   }
 
   public playArrow(pan = 0): void {
-    this.playSample('arrow', 0.88, 1.0 + Math.random() * 0.14, pan, 0.25);
-  }
-
-  private playSynthThud(heavy: boolean, pan = 0): void {
-    try {
-      const ctx = this.ensureContext();
-      const out = this.makeBus(pan, 0.2);
-      if (!ctx || !out) return;
-      const t = ctx.currentTime;
-      const sub = ctx.createOscillator();
-      sub.type = 'sine';
-      sub.frequency.setValueAtTime(heavy ? 150 : 210, t);
-      sub.frequency.exponentialRampToValueAtTime(34, t + (heavy ? 0.22 : 0.1));
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(heavy ? 0.8 : 0.45, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
-      sub.connect(g);
-      g.connect(out);
-      sub.start(t);
-      sub.stop(t + 0.26);
-    } catch {
-      // Ignore Web Audio scheduling errors
-    }
+    this.playSample('arrow', 0.85, 1.04 + Math.random() * 0.12, pan, 0.1, 0.45);
   }
 
   // Real taiko war-drum + driving anime battle synth BGM!
@@ -585,14 +750,13 @@ class AnimeAudioEngine {
     this.bgmTimer = window.setInterval(() => {
       if (this.muted || !this.bgmEnabled) return;
       const ctx = this.ensureContext();
-      const out = this.makeBus(0, 0.18);
+      const out = this.makeBus(0, 0.08);
       if (!ctx || !out) return;
       const t = ctx.currentTime;
       const step = this.bgmStep++;
 
-      // Real taiko war drums!
-      if (step % 4 === 0) this.playSample('drum_loud', 0.26, 0.96, -0.1, 0.18, 0.3);
-      else if (step % 2 === 0) this.playSample('drum_edge', 0.18, 1.05, 0.15, 0.16, 0.2);
+      if (step % 4 === 0) this.playSample('drum_loud', 0.28, 0.96, -0.1, 0.08, 0.28);
+      else if (step % 2 === 0) this.playSample('drum_edge', 0.18, 1.06, 0.15, 0.06, 0.18);
 
       const bassFreq = bassLine[step % bassLine.length];
       const bass = ctx.createOscillator();
@@ -600,9 +764,9 @@ class AnimeAudioEngine {
       bass.frequency.setValueAtTime(bassFreq, t);
       const bf = ctx.createBiquadFilter();
       bf.type = 'lowpass';
-      bf.frequency.value = 540;
+      bf.frequency.value = 680;
       const bg = ctx.createGain();
-      bg.gain.setValueAtTime(0.08, t);
+      bg.gain.setValueAtTime(0.09, t);
       bg.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
       bass.connect(bf);
       bf.connect(bg);
@@ -616,7 +780,7 @@ class AnimeAudioEngine {
         lead.type = 'square';
         lead.frequency.setValueAtTime(leadFreq, t);
         const lg = ctx.createGain();
-        lg.gain.setValueAtTime(0.025, t);
+        lg.gain.setValueAtTime(0.03, t);
         lg.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
         lead.connect(lg);
         lg.connect(out);

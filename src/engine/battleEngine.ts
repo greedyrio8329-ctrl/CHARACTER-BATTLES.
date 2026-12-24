@@ -87,6 +87,10 @@ interface FighterEntity {
   infinityTimer: number; // Gojo Limitless barrier flash!
   combo: number;
   comboTimer: number;
+  comboChain: number;
+  comboWindow: number;
+  chaseCooldown: number;
+  wallBounceUsed: boolean;
   kills: number;
   damageDealt: number;
   roundWins: number;
@@ -351,6 +355,7 @@ export class BattleEngine {
   private elapsed = 0;
   private matchTime = 0;
   private actPhase: 1 | 2 | 3 = 1;
+  private openingClashDone = false;
   private hudEmitTimer = 0;
 
   // Dynamic Cinematic Camera!
@@ -893,6 +898,10 @@ export class BattleEngine {
         infinityTimer: 0,
         combo: 0,
         comboTimer: 0,
+        comboChain: 0,
+        comboWindow: 0,
+        chaseCooldown: 0,
+        wallBounceUsed: false,
         kills: 0,
         damageDealt: 0,
         roundWins: prevWins.get(uid) ?? 0,
@@ -929,6 +938,7 @@ export class BattleEngine {
     this.domainOverlay = null;
     this.ringShrink = 0;
     this.actPhase = 1;
+    this.openingClashDone = false;
     this.focusUid = null;
     this.focusTimer = 0;
     this.phase = 'intro';
@@ -1120,9 +1130,9 @@ export class BattleEngine {
       targetX = midX * 0.62;
       targetY = (a.y + b.y) * 0.22 - Math.max(a.z, b.z) * 0.16 + 8;
       if (this.beams.length > 0 || this.beamClash) {
-        targetZoom = 1.12;
+        targetZoom = 1.18;
       } else {
-        targetZoom = Math.max(1.16, Math.min(1.48, 1.52 - dist / 460));
+        targetZoom = Math.max(1.24, Math.min(1.58, 1.62 - dist / 430));
       }
     } else if (alive.length > 2) {
       const avgX = alive.reduce((sum, f) => sum + f.x, 0) / alive.length;
@@ -1181,6 +1191,22 @@ export class BattleEngine {
       if (this.phaseTimer <= 0) {
         this.phase = 'fight';
         audio.playUiClick(920);
+        // Explosive round-start dash-in clash for 1v1 duels!
+        if (this.config.mode !== 'royale' && !this.openingClashDone && this.fighters.length >= 2) {
+          this.openingClashDone = true;
+          const a = this.fighters[0];
+          const b = this.fighters[1];
+          a.vx = 250;
+          b.vx = -250;
+          a.pose = 'air_dash';
+          b.pose = 'air_dash';
+          a.aiGoal = 'approach';
+          b.aiGoal = 'approach';
+          audio.playDash(-0.35);
+          audio.playDash(0.35);
+          this.spawnAfterimage(a, a.def.accentColor);
+          this.spawnAfterimage(b, b.def.accentColor);
+        }
         this.emitHud(true);
       }
       this.updateParticles(dt);
@@ -1404,8 +1430,14 @@ export class BattleEngine {
       }
       if (f.comboTimer > 0) {
         f.comboTimer -= dt;
-        if (f.comboTimer <= 0) f.combo = 0;
+        if (f.comboTimer <= 0) {
+          f.combo = 0;
+          f.comboChain = 0;
+        }
       }
+      if (f.comboWindow > 0) f.comboWindow = Math.max(0, f.comboWindow - dt);
+      if (f.chaseCooldown > 0) f.chaseCooldown = Math.max(0, f.chaseCooldown - dt);
+      if (f.stunTimer <= 0 && f.z <= 0) f.wallBounceUsed = false;
 
       // Transformed aura particles + DBZ hover!
       if (f.transformed) {
@@ -1450,21 +1482,55 @@ export class BattleEngine {
       if (f.z > 0) {
         f.vz -= (isFlyer ? 110 : f.def.id === 'levi' ? 210 : 340) * dt;
       } else {
-        if (f.vz < -105) {
+        if (f.vz < -195 && f.stunTimer > 0 && !f.wallBounceUsed) {
+          // Cinematic anime GROUND BOUNCE after an air spike!
+          f.z = 1;
+          f.vz = 152;
+          f.vx *= 0.6;
+          f.wallBounceUsed = true;
+          f.squashX = 1.38;
+          f.squashY = 0.68;
+          this.hitstop = Math.max(this.hitstop, 0.045);
+          this.shakeMag = Math.max(this.shakeMag, 8);
+          audio.playWallBounce(audioPan(f.x));
+          this.spawnShockwave(f.x, f.y, 44, '#f8fafc');
+          this.spawnCrack(f.x, f.y, 28);
+          this.spawnDebris(f.x, f.y, 2, 4);
+        } else if (f.vz < -105) {
           f.squashX = 1.28;
           f.squashY = 0.76;
-          this.spawnShockwave(f.x, f.y, 26, '#e2e8f0');
-          this.spawnBurst(f.x, f.y, 1, 6, '#e2e8f0', '#94a3b8', 48);
+          this.spawnShockwave(f.x, f.y, 24, '#e2e8f0');
+          this.spawnBurst(f.x, f.y, 1, 5, '#e2e8f0', '#94a3b8', 48);
           if (f.vz < -175) {
-            this.spawnCrack(f.x, f.y, 22);
-            this.spawnDebris(f.x, f.y, 2, 5);
+            this.spawnCrack(f.x, f.y, 20);
+            this.spawnDebris(f.x, f.y, 2, 3);
           }
         }
-        f.z = 0;
-        f.vz = 0;
+        if (f.vz <= 0) {
+          f.z = 0;
+          f.vz = 0;
+        }
       }
 
-      f.x = Math.max(-STAGE_HALF_X + 16, Math.min(STAGE_HALF_X - 16, f.x));
+      const wallLimit = STAGE_HALF_X - 16;
+      if (f.stunTimer > 0 && !f.wallBounceUsed && Math.abs(f.vx) > 95 && Math.abs(f.x) >= wallLimit - 2) {
+        // Dramatic corner WALL BOUNCE setting up follow-up juggles!
+        const side = f.x >= 0 ? 1 : -1;
+        f.x = side * (wallLimit - 2);
+        f.vx = -side * Math.max(125, Math.abs(f.vx) * 0.68);
+        f.vz = Math.max(f.vz, 130);
+        f.stunTimer = Math.max(f.stunTimer, 0.42);
+        f.wallBounceUsed = true;
+        f.squashX = 0.68;
+        f.squashY = 1.32;
+        this.hitstop = Math.max(this.hitstop, 0.055);
+        this.shakeMag = Math.max(this.shakeMag, 9);
+        audio.playWallBounce(audioPan(f.x));
+        this.spawnShockwave(f.x, f.y, 50, '#fde047');
+        this.spawnBurst(f.x, f.y, f.z + 20, 10, '#fef08a', '#ffffff', 120);
+        this.spawnDebris(f.x, f.y, Math.max(4, f.z + 12), 4);
+      }
+      f.x = Math.max(-wallLimit, Math.min(wallLimit, f.x));
       f.y = Math.max(-STAGE_HALF_Y + 9, Math.min(STAGE_HALF_Y - 9, f.y));
 
       // Grounded sprint dust (and Gear 2 pink steam puffs for Luffy!)
@@ -1539,8 +1605,9 @@ export class BattleEngine {
       if (f.stunTimer > 0) {
         f.stunTimer = Math.max(0, f.stunTimer - dt);
         f.pose = 'hit';
-        f.vx *= Math.pow(0.08, dt);
-        f.vy *= Math.pow(0.08, dt);
+        // Carry dramatic anime knockback momentum across the stage instead of stopping on a dime!
+        f.vx *= Math.pow(0.32, dt);
+        f.vy *= Math.pow(0.18, dt);
         continue;
       }
 
@@ -1635,15 +1702,71 @@ export class BattleEngine {
     const baseSpeed =
       f.speed * (f.transformed ? f.def.transform.speedMult : 1) * (this.suddenDeath ? 1.25 : 1);
 
+    // DBZ / Anime Fighter Instant Vanish AIR-CHASE when opponent is launched high!
+    if (
+      target.z > 30 &&
+      target.stunTimer > 0.08 &&
+      f.chaseCooldown <= 0 &&
+      absDx > 48 &&
+      absDx < 220 &&
+      Math.random() < dt * 7.5
+    ) {
+      this.spawnAfterimage(f, f.def.accentColor);
+      audio.playTeleport(audioPan(f.x));
+      this.spawnBurst(f.x, f.y, f.z + 20, 6, f.def.accentColor, '#ffffff', 60);
+      f.x = Math.max(-STAGE_HALF_X + 20, Math.min(STAGE_HALF_X - 20, target.x + (target.x > 0 ? -32 : 32)));
+      f.y = target.y;
+      f.z = target.z + 10;
+      f.vz = -45;
+      f.facing = target.x >= f.x ? 1 : -1;
+      f.chaseCooldown = 2.6;
+      f.pose = 'attack2';
+      this.spawnBurst(f.x, f.y, f.z + 20, 6, '#ffffff', f.def.accentColor, 65);
+      // Instant downward meteor spike for a ground-bounce juggle!
+      this.spawnSlash(target.x, target.y, target.z + 16, f.facing, 26, f.def.accentColor, '#ffffff');
+      this.applyDamage(f, target, Math.round(f.def.moves.heavy.damage * 0.9 * this.getDamageScale(f)), 110, 0, f.def.accentColor, true);
+      target.vz = -275;
+      return;
+    }
+
+    // Crisp Parry / Guard reaction against close-range enemy attacks!
     if (
       absDx < 96 &&
       absDy < 32 &&
-      Math.random() < dt * 0.72 &&
+      Math.random() < dt * 1.15 &&
       target.activeMove &&
       target.activeMove.kind !== 'beam'
     ) {
-      f.blockTimer = 0.28 + Math.random() * 0.16;
+      f.blockTimer = 0.24 + Math.random() * 0.14;
+      f.aiDecisionTimer = 0.08;
       return;
+    }
+
+    // Auto-combo cancel chain: basic -> step-in basic -> launcher heavy / special!
+    if (f.comboWindow > 0 && absDx < 108 && absDy < 34) {
+      const heavy = f.def.moves.heavy;
+      const spec = f.def.moves.special;
+      const basic = f.def.moves.basic;
+      if (f.comboChain === 1 && this.canUseMove(f, basic)) {
+        f.vx = f.facing * baseSpeed * 0.85;
+        f.comboChain = 2;
+        f.comboWindow = 0;
+        this.tryStartMove(f, basic, target);
+        return;
+      }
+      if (f.comboChain >= 2) {
+        f.comboWindow = 0;
+        f.comboChain = 0;
+        if (this.canUseMove(f, spec) && Math.random() < 0.65) {
+          this.tryStartMove(f, spec, target);
+          return;
+        }
+        if (this.canUseMove(f, heavy)) {
+          f.vx = f.facing * baseSpeed * 0.9;
+          this.tryStartMove(f, heavy, target);
+          return;
+        }
+      }
     }
 
     const nearOrb = this.powerOrbs.find((o) => Math.hypot(o.x - f.x, o.y - f.y) < 170);
@@ -1653,7 +1776,7 @@ export class BattleEngine {
       this.canUseMove(f, ult) &&
       absDx <= ult.range * 1.1 &&
       absDy <= ult.depthRange * 1.2 &&
-      Math.random() < dt * (f.transformed ? 3.2 : 1.7)
+      Math.random() < dt * (f.transformed ? 3.5 : 1.9)
     ) {
       this.tryStartMove(f, ult, target);
       return;
@@ -1664,7 +1787,7 @@ export class BattleEngine {
       this.canUseMove(f, spec) &&
       absDx <= spec.range * 1.1 &&
       absDy <= spec.depthRange * 1.3 &&
-      Math.random() < dt * 2.5
+      Math.random() < dt * 2.8
     ) {
       this.tryStartMove(f, spec, target);
       return;
@@ -1675,7 +1798,7 @@ export class BattleEngine {
       this.canUseMove(f, heavy) &&
       absDx <= heavy.range * 1.1 &&
       absDy <= heavy.depthRange * 1.3 &&
-      Math.random() < dt * 2.4
+      Math.random() < dt * 2.6
     ) {
       this.tryStartMove(f, heavy, target);
       return;
@@ -1684,6 +1807,7 @@ export class BattleEngine {
     const basic = f.def.moves.basic;
     const stretchReach = f.def.id === 'luffy' ? 128 : basic.range + 16;
     if (this.canUseMove(f, basic) && absDx <= stretchReach && absDy <= basic.depthRange + 6) {
+      f.comboChain = 1;
       this.tryStartMove(f, basic, target);
       return;
     }
@@ -2377,6 +2501,11 @@ export class BattleEngine {
               move.secondaryColor
             );
             this.applyDamage(f, o, move.damage * this.getDamageScale(f), move.knockback, move.launchZ, move.color, false);
+            if (move === f.def.moves.basic) {
+              // Keep aggressive fighting-game momentum & open cancel window on hit!
+              f.vx = f.facing * 75;
+              f.comboWindow = 0.55;
+            }
             break;
           }
         }
@@ -2588,10 +2717,16 @@ export class BattleEngine {
     }
 
     if (defender.blockTimer > 0 && !heavy) {
-      const chip = Math.max(4, Math.round(rawDmg * 0.22));
+      const chip = Math.max(4, Math.round(rawDmg * 0.2));
       defender.hp = Math.max(1, defender.hp - chip);
-      defender.ki = Math.min(defender.maxKi, defender.ki + 10);
+      defender.ki = Math.min(defender.maxKi, defender.ki + 12);
+      // Crisp counter-parry sparks & pushback!
+      const pDir = attacker ? (defender.x >= attacker.x ? 1 : -1) : -defender.facing;
+      defender.vx = pDir * 65;
+      if (attacker) attacker.vx = -pDir * 55;
+      defender.aiDecisionTimer = 0.05;
       audio.playBlock(audioPan(defender.x));
+      this.spawnBurst(defender.x + defender.facing * 12, defender.y, defender.z + 24, 7, '#bae6fd', '#ffffff', 95);
       this.spawnText(defender.x, defender.y, defender.z + 44, 'BLOCK!', '#93c5fd', 0.85);
       this.spawnShockwave(defender.x, defender.y, 26, '#38bdf8');
       return;
@@ -2617,7 +2752,7 @@ export class BattleEngine {
     const dmg = Math.max(5, Math.round((rawDmg * advMult * (crit ? 1.35 : 1) * 95) / Math.max(55, defender.defense)));
     defender.hp = Math.max(0, defender.hp - dmg);
     defender.hitFlashTimer = heavy ? 0.18 : 0.11;
-    defender.stunTimer = heavy ? 0.34 : 0.16;
+    defender.stunTimer = Math.max(defender.stunTimer, heavy ? 0.52 : launchZ > 90 ? 0.46 : 0.22);
     defender.squashX = heavy ? 0.72 : 0.86;
     defender.squashY = heavy ? 1.32 : 1.16;
     defender.activeMove = null;
@@ -2633,7 +2768,7 @@ export class BattleEngine {
       attacker.comboTimer = 2.2;
     }
 
-    audio.playHit(heavy || crit, audioPan(defender.x));
+    audio.playHit(heavy || crit, audioPan(defender.x), attacker?.combo ?? 1);
     this.spawnBurst(
       defender.x,
       defender.y,
@@ -3150,24 +3285,25 @@ export class BattleEngine {
 
   private spawnDebris(x: number, y: number, z: number, count: number): void {
     const arena = ARENA_MAP[this.arenaId];
-    for (let i = 0; i < count; i++) {
+    const capped = Math.min(4, count);
+    for (let i = 0; i < capped; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = 45 + Math.random() * 110;
+      const spd = 45 + Math.random() * 105;
       this.debris.push({
         x,
         y,
         z,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd * 0.35,
-        vz: 120 + Math.random() * 150,
-        size: 4 + Math.floor(Math.random() * 5),
+        vy: Math.sin(ang) * spd * 0.3,
+        vz: 95 + Math.random() * 115,
+        size: 2 + (i % 2), // Crisp 2-3px pixel rock chips (never giant flying boxes!)
         color: i % 2 === 0 ? arena.platformTop : arena.platformFace,
-        rot: Math.random() * 6,
-        rotV: (Math.random() - 0.5) * 14,
-        life: 1.4 + Math.random() * 0.6,
+        rot: 0,
+        rotV: 0,
+        life: 0.72 + Math.random() * 0.35,
       });
     }
-    if (this.debris.length > 60) this.debris.splice(0, this.debris.length - 60);
+    if (this.debris.length > 20) this.debris.splice(0, this.debris.length - 20);
   }
 
   private spawnBurst(
@@ -3436,14 +3572,13 @@ export class BattleEngine {
             (img.pose === 'charge' ? getHdBeamSprite(img.id, img.transformed) : null) ??
             getHdSprite(img.id, img.transformed);
           if (!hd) return;
-          const dw = hd.w * p.scale;
-          const dh = hd.h * p.scale;
+          const dw = Math.round(hd.w * p.scale);
+          const dh = Math.round(hd.h * p.scale);
           bctx.save();
-          bctx.globalAlpha = (img.life / img.maxLife) * 0.44;
+          bctx.globalAlpha = (img.life / img.maxLife) * 0.36;
           bctx.translate(Math.round(p.sx), Math.round(p.sy));
           bctx.scale(img.facing, 1);
-          if (img.pose === 'air_dash') bctx.rotate(0.14);
-          bctx.drawImage(hd.flashWhite, -hd.anchorX * p.scale, -hd.anchorY * p.scale, dw, dh);
+          bctx.drawImage(hd.flashWhite, -Math.round(hd.anchorX * p.scale), -Math.round(hd.anchorY * p.scale), dw, dh);
           bctx.restore();
         },
       });
@@ -3499,20 +3634,19 @@ export class BattleEngine {
       drawList.push({ y: f.y, draw: () => this.drawFighter(bctx, f) });
     }
 
-    // Bouncing 3D debris rock chunks!
+    // Crisp integer pixel rock chips (zero blurry rotating boxes!)
     for (const d of this.debris) {
       drawList.push({
         y: d.y + 1,
         draw: () => {
           const p = project(d.x, d.y, d.z);
-          bctx.save();
-          bctx.translate(p.sx, p.sy);
-          bctx.rotate(d.rot);
+          const sz = Math.max(1, Math.round(d.size));
+          const sx = Math.round(p.sx - sz / 2);
+          const sy = Math.round(p.sy - sz / 2);
           bctx.fillStyle = '#09090b';
-          bctx.fillRect(-d.size / 2 - 1, -d.size / 2 - 1, d.size + 2, d.size + 2);
+          bctx.fillRect(sx - 1, sy - 1, sz + 2, sz + 2);
           bctx.fillStyle = d.color;
-          bctx.fillRect(-d.size / 2, -d.size / 2, d.size, d.size);
-          bctx.restore();
+          bctx.fillRect(sx, sy, sz, sz);
         },
       });
     }
@@ -3875,10 +4009,10 @@ export class BattleEngine {
       const coreCol = f.def.transform.paletteOverride.auraCore ?? '#ffffff';
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.44;
+      ctx.globalAlpha = 0.26;
       drawPixelAuraFlames(ctx, p.sx, p.sy, p.scale, auraCol, coreCol, this.elapsed + f.x * 0.05);
       if (f.def.id === 'goku' || f.def.id === 'vegeta' || f.def.id === 'sasuke') {
-        ctx.globalAlpha = 0.92;
+        ctx.globalAlpha = 0.78;
         const tick = Math.floor(this.elapsed * 20);
         for (let k = 0; k < 2; k++) {
           const sx = p.sx + Math.sin(tick * 5.7 + k * 3.1) * 16 * p.scale;
@@ -3967,10 +4101,10 @@ export class BattleEngine {
 
     if (hd) {
       const active = actionSprite ?? hd;
-      const dw = active.w * p.scale;
-      const dh = active.h * p.scale;
-      const ax = active.anchorX * p.scale;
-      const ay = active.anchorY * p.scale;
+      const dw = Math.round(active.w * p.scale);
+      const dh = Math.round(active.h * p.scale);
+      const ax = Math.round(active.anchorX * p.scale);
+      const ay = Math.round(active.anchorY * p.scale);
 
       // Ground pixel dust puffs on running footfalls, dashes, jumps, and knockback skids!
       if (f.alive && f.z <= 3 && (isRunning || isDashing || (isHit && Math.abs(f.vx) > 130))) {
@@ -4030,84 +4164,81 @@ export class BattleEngine {
         sx *= inBeamClash ? 1.03 : 1.0;
         sy *= inBeamClash ? 0.97 : 1.0;
       } else if (isHit) {
-        // Real knockback reel & airborne tumble when launched across the arena!
+        // Crisp knockback jitter; only tilt when launched airborne!
         const kb = Math.min(1, Math.abs(f.vx) / 220);
-        const airTilt = isAirborne ? -0.34 - kb * 0.24 : -0.14 - kb * 0.14;
-        ox = -6 * p.scale - kb * 4 * p.scale + Math.sin(this.elapsed * 75) * 2.0 * p.scale;
-        oy = isAirborne ? -2 * p.scale : 0;
-        rot = airTilt;
-        sx *= 0.94;
-        sy *= 1.06;
+        ox = Math.round(-5 * p.scale - kb * 3 * p.scale + Math.sin(this.elapsed * 75) * 1.5 * p.scale);
+        oy = isAirborne ? Math.round(-2 * p.scale) : 0;
+        rot = isAirborne ? -0.28 - kb * 0.2 : 0;
+        sx *= 0.96;
+        sy *= 1.04;
       } else if (isGuarding) {
-        ox = -3.5 * p.scale;
-        sx *= 1.05;
-        sy *= 0.93;
+        ox = Math.round(-3 * p.scale);
+        sx *= 1.04;
+        sy *= 0.95;
+        rot = 0;
       } else if (dashSprite) {
-        // Dedicated horizontal blitz sprite — explosive forward stretch!
-        ox = 5 * p.scale;
-        oy = -3 * p.scale + Math.sin(this.elapsed * 40) * 1.2 * p.scale;
-        rot = 0.06;
-        sx *= 1.08;
-        sy *= 0.94;
+        // Dedicated horizontal blitz sprite — zero pixel-rotating skew!
+        ox = Math.round(5 * p.scale);
+        oy = Math.round(-2 * p.scale + Math.sin(this.elapsed * 40) * p.scale);
+        rot = 0;
+        sx *= 1.06;
+        sy *= 0.95;
       } else if (isDashing) {
         // Fighters without a dash PNG yet still commit to a dramatic horizontal blitz lean!
-        ox = 9 * p.scale;
-        oy = -4 * p.scale;
-        rot = 0.3;
-        sx *= 1.1;
-        sy *= 0.92;
+        ox = Math.round(8 * p.scale);
+        oy = Math.round(-3 * p.scale);
+        rot = 0.22;
+        sx *= 1.08;
+        sy *= 0.94;
       } else if (isAttackPose) {
         if (f.def.id === 'levi' && atkSprite) {
-          ox = 12 * p.scale;
-          oy = -9 * p.scale;
-          rot = 0.11;
-          sx *= 1.08;
-          sy *= 0.94;
-        } else if (f.pose === 'uppercut') {
-          ox = 4 * p.scale;
-          oy = -8 * p.scale;
-          rot = -0.14;
-          sx *= 0.91;
-          sy *= 1.12;
-        } else if (f.pose === 'attack2') {
-          ox = 11 * p.scale;
-          rot = 0.09;
-          sx *= 1.12;
-          sy *= 0.93;
-        } else {
-          // Special non-beam dramatic lunge
-          ox = 7 * p.scale;
-          rot = 0.06;
+          ox = Math.round(11 * p.scale);
+          oy = Math.round(-8 * p.scale);
+          rot = 0;
           sx *= 1.06;
-          sy *= 0.96;
+          sy *= 0.95;
+        } else if (f.pose === 'uppercut') {
+          ox = Math.round(4 * p.scale);
+          oy = Math.round(-7 * p.scale);
+          rot = 0;
+          sx *= 0.94;
+          sy *= 1.08;
+        } else if (f.pose === 'attack2') {
+          ox = Math.round(9 * p.scale);
+          rot = 0;
+          sx *= 1.08;
+          sy *= 0.95;
+        } else {
+          ox = Math.round(6 * p.scale);
+          rot = 0;
+          sx *= 1.04;
+          sy *= 0.97;
         }
       } else if (isAttack1) {
         if (atk1Swinging) {
-          ox = 9 * p.scale;
-          rot = 0.08;
-          sx *= 1.1;
-          sy *= 0.94;
+          ox = Math.round(8 * p.scale);
+          rot = 0;
+          sx *= 1.07;
+          sy *= 0.95;
         } else {
           // Crisp anticipation crouch before snapping into strike!
-          ox = -5 * p.scale;
-          rot = -0.11;
-          sx *= 1.06;
-          sy *= 0.91;
+          ox = Math.round(-4 * p.scale);
+          rot = 0;
+          sx *= 1.05;
+          sy *= 0.93;
         }
       } else if (isAirborne) {
-        // Rising stretch -> apex tuck -> forward dive fall (ZERO floating standing PNGs!)
+        // Rising stretch -> apex tuck -> forward dive fall (crisp zero-blur pixel art!)
+        rot = jumpSprite ? 0 : f.vz > 45 ? -0.1 : f.vz < -45 ? 0.16 : 0;
         if (f.vz > 45) {
-          rot = jumpSprite ? -0.08 : -0.12;
-          sx *= 0.91;
-          sy *= 1.11;
+          sx *= 0.94;
+          sy *= 1.08;
         } else if (f.vz < -45) {
-          rot = jumpSprite ? 0.15 : 0.22;
-          sx *= 0.95;
-          sy *= 1.06;
+          sx *= 0.96;
+          sy *= 1.04;
         } else {
-          rot = 0.04;
-          sx *= 1.06;
-          sy *= 0.94;
+          sx *= 1.04;
+          sy *= 0.96;
         }
       } else if (runSprite) {
         // Grounded pixel-crisp galloping bounce synced directly to stride phase (zero rotation shimmer!)
@@ -4145,10 +4276,9 @@ export class BattleEngine {
       // Crisp anime motion-smear silhouette ghost trailing behind strikes & blitzes!
       if (f.alive && ((atkSprite && (isAttackPose || atk1Swinging)) || dashSprite)) {
         ctx.save();
-        ctx.translate(Math.round(p.sx + f.facing * (ox - (dashSprite ? 16 : 11) * p.scale)), Math.round(p.sy + oy));
+        ctx.translate(Math.round(p.sx + f.facing * (ox - (dashSprite ? 14 : 10) * p.scale)), Math.round(p.sy + oy));
         ctx.scale(f.facing * sx, sy);
-        ctx.rotate(rot - 0.04);
-        ctx.globalAlpha = dashSprite ? 0.28 : 0.24;
+        ctx.globalAlpha = dashSprite ? 0.24 : 0.2;
         ctx.drawImage(active.flashWhite, -ax, -ay, dw, dh);
         ctx.restore();
       }
@@ -4176,11 +4306,11 @@ export class BattleEngine {
         ? f.def.transform.paletteOverride.aura ?? f.def.accentColor
         : f.def.accentColor;
       if (f.pose === 'uppercut') {
-        drawPixelSlashArc(ctx, p.sx + f.facing * 12 * p.scale, p.sy - 36 * p.scale, 28 * p.scale, -1.55, 0.35, 5.5 * p.scale, smearCol, '#ffffff', f.facing);
+        drawPixelSlashArc(ctx, p.sx + f.facing * 12 * p.scale, p.sy - 36 * p.scale, 24 * p.scale, -1.45, 0.25, 3.2 * p.scale, smearCol, '#ffffff', f.facing);
       } else if (f.pose === 'attack1') {
-        drawPixelSlashArc(ctx, p.sx + f.facing * 9 * p.scale, p.sy - 32 * p.scale, 24 * p.scale, -0.8, 0.65, 3.8 * p.scale, smearCol, '#ffffff', f.facing);
+        drawPixelSlashArc(ctx, p.sx + f.facing * 10 * p.scale, p.sy - 32 * p.scale, 20 * p.scale, -0.75, 0.55, 2.4 * p.scale, smearCol, '#ffffff', f.facing);
       } else {
-        drawPixelSlashArc(ctx, p.sx + f.facing * 11 * p.scale, p.sy - 34 * p.scale, 30 * p.scale, -1.05, 0.85, 5.5 * p.scale, smearCol, '#ffffff', f.facing);
+        drawPixelSlashArc(ctx, p.sx + f.facing * 11 * p.scale, p.sy - 34 * p.scale, 25 * p.scale, -0.95, 0.72, 3.2 * p.scale, smearCol, '#ffffff', f.facing);
       }
       ctx.restore();
     }
@@ -4188,7 +4318,7 @@ export class BattleEngine {
     if (f.alive && isGuarding) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      drawPixelSlashArc(ctx, p.sx + f.facing * 11 * p.scale, p.sy - 32 * p.scale, 21 * p.scale, -1.1, 1.1, 3.5 * p.scale, f.def.accentColor, '#ffffff', f.facing);
+      drawPixelSlashArc(ctx, p.sx + f.facing * 11 * p.scale, p.sy - 32 * p.scale, 18 * p.scale, -1.0, 1.0, 2.2 * p.scale, f.def.accentColor, '#ffffff', f.facing);
       ctx.restore();
     }
 

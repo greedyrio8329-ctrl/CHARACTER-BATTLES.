@@ -665,52 +665,35 @@ export class ArenaRenderer {
     const right = project(194, -STAGE_HALF_Y + 4);
 
     if (arenaId === 'floating_dojo') {
+      // Subtle low stone corner braziers (leaves painted Sky Dojo torii cliffs completely clean!)
       for (const p of [left, right]) {
         const px = Math.round(p.sx);
         const py = Math.round(p.groundY);
         ctx.fillStyle = '#09090b';
-        ctx.fillRect(px - 8, py - 68, 16, 70);
-        ctx.fillStyle = '#b91c1c';
-        ctx.fillRect(px - 7, py - 66, 14, 67);
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(px - 4, py - 66, 4, 67);
-        ctx.fillStyle = '#27272a';
-        ctx.fillRect(px - 10, py - 70, 20, 6);
-        ctx.fillRect(px - 9, py - 4, 18, 5);
-        const sway = Math.round(Math.sin(time * 2.5 + px) * 2);
-        const lx = px + (p === left ? 9 : -17) + sway;
-        // Soft pixel-stepped warm lantern halo!
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        fillPixelCircle(ctx, lx + 4, py - 46, 14, 'rgba(251,146,60,0.24)');
-        ctx.restore();
-        ctx.fillStyle = '#09090b';
-        ctx.fillRect(lx - 1, py - 53, 10, 13);
-        ctx.fillStyle = '#fef08a';
-        ctx.fillRect(lx, py - 52, 8, 11);
+        ctx.fillRect(px - 8, py - 10, 16, 11);
+        ctx.fillStyle = '#483b36';
+        ctx.fillRect(px - 7, py - 9, 14, 9);
+        ctx.fillStyle = '#7c6d63';
+        ctx.fillRect(px - 8, py - 11, 16, 3);
+        ctx.fillStyle = '#b83227';
+        ctx.fillRect(px - 5, py - 6, 10, 2);
+        const flicker = Math.floor(time * 12 + px) % 3;
         ctx.fillStyle = '#f97316';
-        ctx.fillRect(lx + 1, py - 51, 6, 9);
+        ctx.fillRect(px - 4, py - 14 - flicker, 8, 4 + flicker);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(px - 2, py - 13, 4, 3);
       }
     } else if (arenaId === 'shibuya_night') {
+      // Compact glowing neon corner bollards (zero giant blue box cones!)
       for (const p of [left, right]) {
         const px = Math.round(p.sx);
         const py = Math.round(p.groundY);
         ctx.fillStyle = '#09090b';
-        ctx.fillRect(px - 4, py - 79, 8, 79);
+        ctx.fillRect(px - 4, py - 16, 8, 17);
         ctx.fillStyle = '#334155';
-        ctx.fillRect(px - 3, py - 78, 6, 78);
-        ctx.fillRect(px - 9, py - 82, 18, 6);
-        ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(px - 6, py - 76, 12, 3);
-        // Pixel-stepped streetlight cone
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = 'rgba(56,189,248,0.10)';
-        for (let y = 0; y < 74; y += 4) {
-          const spread = 6 + Math.round((y / 74) * 28);
-          ctx.fillRect(px - spread, py - 74 + y, spread * 2, 4);
-        }
-        ctx.restore();
+        ctx.fillRect(px - 3, py - 15, 6, 15);
+        ctx.fillStyle = p === left ? '#ec4899' : '#22d3ee';
+        ctx.fillRect(px - 2, py - 14, 4, 6);
       }
     } else if (arenaId === 'volcanic_rift') {
       for (const p of [left, right]) {
