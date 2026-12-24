@@ -140,6 +140,255 @@ export interface WaterWheelAura {
   maxLife: number;
 }
 
+export interface WindVortexDome {
+  x: number;
+  y: number;
+  z: number;
+  maxRadius: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface SkyArrow {
+  x0: number;
+  y0: number;
+  z0: number;
+  x1: number;
+  y1: number;
+  z1: number;
+  color: string;
+  core: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface RockSlab {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  w: number;
+  h: number;
+  colorTop: string;
+  colorSide: string;
+  tilt: number;
+  tiltV: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface SeriousShockCone {
+  x: number;
+  y: number;
+  z: number;
+  dir: 1 | -1;
+  life: number;
+  maxLife: number;
+}
+
+/** Naruto Rasenshuriken colossal expanding cyan wind-blade dome! */
+export function drawWindVortexDome(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  dome: WindVortexDome,
+  elapsed: number
+): void {
+  const prog = 1 - Math.max(0, dome.life / dome.maxLife);
+  const expand = Math.sin(Math.min(1, prog * 1.4) * Math.PI * 0.5);
+  const r = Math.round(dome.maxRadius * (0.28 + 0.72 * expand));
+  const alpha = Math.min(1, (1 - prog) * 1.8);
+  const cx = Math.round(sx);
+  const cy = Math.round(sy);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  // Crisp outer ink dome shell -> electric cyan wind shell -> blazing white eye
+  fillPixelCircle(ctx, cx, cy, r + 3, '#083344');
+  fillPixelCircle(ctx, cx, cy, r, '#0ea5e9');
+  fillPixelCircle(ctx, cx, cy, Math.round(r * 0.76), '#67e8f9');
+  fillPixelCircle(ctx, cx, cy, Math.round(r * 0.44), '#f0f9ff');
+
+  // Swirling razor wind-blade rings spinning across the dome surface!
+  for (let k = 0; k < 5; k++) {
+    const a = elapsed * 26 + k * 1.25;
+    const rx = Math.max(4, Math.round(r * (0.55 + (k % 2) * 0.4)));
+    const ry = Math.max(3, Math.round(r * (0.24 + ((k + 1) % 3) * 0.16)));
+    strokePixelEllipse(ctx, cx + Math.round(Math.cos(a) * 3), cy + Math.round(Math.sin(a) * 3), rx, ry, 2, k % 2 === 0 ? '#ffffff' : '#cffafe');
+  }
+  drawPixelStarBurst(ctx, cx, cy, Math.round(r * 0.9), '#ffffff', '#38bdf8', true);
+  ctx.restore();
+}
+
+/** Sasuke Indra's Arrow / Kirin diagonal sky-piercing Susanoo lightning arrow! */
+export function drawSkyArrow(
+  ctx: CanvasRenderingContext2D,
+  sx0: number,
+  sy0: number,
+  sx1: number,
+  sy1: number,
+  color: string,
+  core: string,
+  progress: number
+): void {
+  const dx = sx1 - sx0;
+  const dy = sy1 - sy0;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const ux = dx / len;
+  const uy = dy / len;
+  const nx = -uy;
+  const ny = ux;
+
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, progress * 1.5);
+  // Thick dark ink shaft + electric violet glow shaft + razor white core!
+  drawPixelLine(ctx, sx0, sy0, sx1, sy1, Math.max(6, Math.round(14 * progress)), '#0f0624');
+  drawPixelLine(ctx, sx0, sy0, sx1, sy1, Math.max(4, Math.round(9 * progress)), color);
+  drawPixelLine(ctx, sx0, sy0, sx1, sy1, Math.max(2, Math.round(4 * progress)), core);
+
+  // Broad barbed pixel arrowhead slamming into ground target!
+  const bLen = Math.round(28 * Math.min(1, progress * 1.5));
+  const bWid = Math.round(16 * Math.min(1, progress * 1.5));
+  for (const side of [-1, 1]) {
+    const bx = Math.round(sx1 - ux * bLen + nx * bWid * side);
+    const by = Math.round(sy1 - uy * bLen + ny * bWid * side);
+    drawPixelLine(ctx, sx1, sy1, bx, by, 5, '#0f0624');
+    drawPixelLine(ctx, sx1, sy1, bx, by, 3, color);
+    drawPixelLine(ctx, sx1, sy1, bx, by, 1, core);
+  }
+  drawSakugaBolt(ctx, sx0, sy0, sx1, sy1, 'chidori', 3.6, progress * 31, 0.9);
+  drawPixelStarBurst(ctx, sx1, sy1, Math.round(26 * progress), '#ffffff', color, true);
+  ctx.restore();
+}
+
+/** Ichigo towering sky-high Getsuga Tenshou crescent wave! */
+export function drawGetsugaWave(
+  ctx: CanvasRenderingContext2D,
+  radius: number,
+  bankai: boolean
+): void {
+  const outer = bankai ? '#09090b' : '#0c4a6e';
+  const mid = bankai ? '#dc2626' : '#38bdf8';
+  const core = bankai ? '#fef2f2' : '#f0f9ff';
+  const tallR = Math.round(radius * 1.85);
+  ctx.save();
+  // Tall sweeping vertical ink crescent towering taller than fighters!
+  drawPixelSlashArc(ctx, -6, 0, tallR, -1.08, 1.08, 13, outer, mid, 1);
+  drawPixelSlashArc(ctx, -4, 0, tallR - 2, -1.0, 1.0, 7, mid, core, 1);
+  drawPixelSlashArc(ctx, -12, 0, Math.round(tallR * 0.78), -0.82, 0.82, 4, outer, mid, 1);
+  drawPixelStarBurst(ctx, tallR * 0.85, 0, 14, core, mid, true);
+  ctx.restore();
+}
+
+/** Sasuke Grand Fireball Jutsu billowing multi-ring flame sphere! */
+export function drawGrandFireball(
+  ctx: CanvasRenderingContext2D,
+  radius: number,
+  elapsed: number
+): void {
+  const pulse = Math.round(Math.sin(elapsed * 32) * 3);
+  const r = Math.max(10, Math.round(radius + pulse));
+  ctx.save();
+  // Thick trailing flame dragon tail billowing behind the orb
+  ctx.fillStyle = '#290a04';
+  ctx.fillRect(-r * 2 - 4, -Math.round(r * 0.65), r * 2, Math.round(r * 1.3));
+  ctx.fillStyle = '#991b1b';
+  ctx.fillRect(-r * 2, -Math.round(r * 0.55), r * 2, Math.round(r * 1.1));
+  ctx.fillStyle = '#f97316';
+  ctx.fillRect(-Math.round(r * 1.6), -Math.round(r * 0.35), Math.round(r * 1.6), Math.round(r * 0.7));
+  // Layered dark-inked sphere -> crimson -> orange -> white-yellow furnace heart!
+  fillPixelCircle(ctx, 0, 0, r + 4, '#290a04');
+  fillPixelCircle(ctx, 0, 0, r + 1, '#991b1b');
+  fillPixelCircle(ctx, 2, 0, Math.round(r * 0.78), '#f97316');
+  fillPixelCircle(ctx, 4, -1, Math.round(r * 0.48), '#fef08a');
+  fillPixelCircle(ctx, 5, -1, Math.round(r * 0.24), '#ffffff');
+  ctx.restore();
+}
+
+/** Naruto spinning 4-blade Rasenshuriken projectile! */
+export function drawRasenshurikenOrb(
+  ctx: CanvasRenderingContext2D,
+  radius: number,
+  elapsed: number
+): void {
+  const rot = elapsed * 28;
+  ctx.save();
+  for (let i = 0; i < 4; i++) {
+    const a = rot + (i * Math.PI) / 2;
+    const x1 = Math.cos(a) * radius * 1.45;
+    const y1 = Math.sin(a) * radius * 0.78;
+    const x2 = Math.cos(a + 0.5) * radius * 0.6;
+    const y2 = Math.sin(a + 0.5) * radius * 0.35;
+    drawPixelLine(ctx, x2, y2, x1, y1, 7, '#083344');
+    drawPixelLine(ctx, x2, y2, x1, y1, 4, '#67e8f9');
+    drawPixelLine(ctx, x2, y2, x1, y1, 2, '#f0f9ff');
+  }
+  fillPixelCircle(ctx, 0, 0, Math.round(radius * 0.52) + 2, '#083344');
+  fillPixelCircle(ctx, 0, 0, Math.round(radius * 0.52), '#38bdf8');
+  fillPixelCircle(ctx, 0, 0, Math.round(radius * 0.28), '#ffffff');
+  ctx.restore();
+}
+
+/** Saitama Serious Table Flip tumbling inked earth/rock slab! */
+export function drawRockSlab(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  slab: RockSlab
+): void {
+  const hw = Math.round(slab.w / 2);
+  const hh = Math.round(slab.h / 2);
+  ctx.save();
+  ctx.translate(Math.round(sx), Math.round(sy));
+  ctx.rotate(slab.tilt);
+  ctx.fillStyle = '#09090b';
+  ctx.fillRect(-hw - 2, -hh - 2, slab.w + 4, slab.h + 4);
+  ctx.fillStyle = slab.colorSide;
+  ctx.fillRect(-hw, -hh, slab.w, slab.h);
+  ctx.fillStyle = slab.colorTop;
+  ctx.fillRect(-hw, -hh, slab.w, Math.max(3, Math.round(slab.h * 0.36)));
+  // Highlight bevel chip
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.fillRect(-hw + 1, -hh + 1, Math.max(2, slab.w - 4), 1);
+  ctx.restore();
+}
+
+/** Saitama Serious Punch colossal white air-pressure shock cone parting the sky! */
+export function drawSeriousShockCone(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  cone: SeriousShockCone,
+  elapsed: number
+): void {
+  const t = 1 - Math.max(0, cone.life / cone.maxLife);
+  const alpha = Math.min(1, (1 - t) * 1.45);
+  const len = Math.round(70 + t * 340);
+  const spread = Math.round(28 + t * 88);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  // Conical air-pressure ridges ripping outward from Saitama's fist!
+  for (let i = -3; i <= 3; i++) {
+    const endY = sy + Math.round((i / 3) * spread);
+    const endX = sx + cone.dir * len;
+    const thick = Math.max(1, Math.round((5 - Math.abs(i)) * (1 - t * 0.55)));
+    drawPixelLine(ctx, sx, sy, endX, endY, thick + 2, '#09090b');
+    drawPixelLine(ctx, sx, sy, endX, endY, thick, i === 0 ? '#ffffff' : '#e2e8f0');
+  }
+  // Vertical elliptical compression rings punched through the atmosphere!
+  for (let k = 0; k < 4; k++) {
+    const rx = sx + cone.dir * Math.round((0.2 + k * 0.24) * len);
+    const rh = Math.max(10, Math.round(spread * (0.28 + k * 0.24)));
+    strokePixelEllipse(ctx, rx, sy, Math.max(4, Math.round(rh * 0.28)), rh, 4, '#09090b');
+    strokePixelEllipse(ctx, rx, sy, Math.max(3, Math.round(rh * 0.28)), rh, 2, '#ffffff');
+  }
+  drawPixelStarBurst(ctx, sx + cone.dir * 12, sy, Math.round(28 * (1 - t * 0.5) + Math.sin(elapsed * 40) * 3), '#ffffff', '#fde047', true);
+  ctx.restore();
+}
+
 /**
  * Draw Tanjiro's iconic 360° spinning ukiyo-e Water Wheel / Clear Blue Sky solar halo ring!
  * Wraps directly around the somersaulting fighter as they spin through the air.

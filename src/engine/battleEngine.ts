@@ -33,24 +33,35 @@ import {
 } from './pixelVfx';
 import {
   drawFirePillar,
+  drawGetsugaWave,
+  drawGrandFireball,
   drawGroundTrench,
   drawPhoenixCyclone,
+  drawRasenshurikenOrb,
+  drawRockSlab,
   drawSakugaBolt,
   drawSakugaEmber,
   drawSakugaImpactFrame,
   drawSakugaSlashWave,
+  drawSeriousShockCone,
+  drawSkyArrow,
   drawSpinningWheelAura,
   drawUfotableRibbon,
   drawWarpLink,
+  drawWindVortexDome,
   getFighterSakugaStyle,
   SAKUGA_PALETTES,
   type FirePillar,
   type GroundTrench,
   type HakiBolt,
+  type RockSlab,
   type SakugaEmber,
   type SakugaStyle,
+  type SeriousShockCone,
+  type SkyArrow,
   type WarpLink,
   type WaterWheelAura,
+  type WindVortexDome,
 } from './sakugaVfx';
 import type {
   ArenaId,
@@ -141,7 +152,8 @@ interface ProjectileEntity {
   secondaryColor: string;
   life: number;
   maxLife: number;
-  kind: 'orb' | 'slash' | 'shuriken' | 'fireball' | 'arrow' | 'purple' | 'fist' | 'cyclone' | 'red_pulse' | 'solar_ring';
+  kind: 'orb' | 'slash' | 'shuriken' | 'fireball' | 'arrow' | 'purple' | 'fist' | 'cyclone' | 'red_pulse' | 'solar_ring' | 'getsuga_wave' | 'rasenshuriken_proj' | 'spear';
+  bankai?: boolean;
   hitSet: Set<string>;
   frozenByInfinity?: boolean;
   curveY?: number;
@@ -402,6 +414,11 @@ export class BattleEngine {
   private groundTrenches: GroundTrench[] = [];
   private firePillars: FirePillar[] = [];
   private wheelAuras: WaterWheelAura[] = [];
+  private windDomes: WindVortexDome[] = [];
+  private skyArrows: SkyArrow[] = [];
+  private rockSlabs: RockSlab[] = [];
+  private airCones: SeriousShockCone[] = [];
+  private mugetsuDarkTimer = 0;
   private delayedCuts: DelayedCut[] = [];
   private giantFists: GiantFist[] = [];
   private shockwaves: ShockwaveRing[] = [];
@@ -1073,6 +1090,11 @@ export class BattleEngine {
     this.groundTrenches = [];
     this.firePillars = [];
     this.wheelAuras = [];
+    this.windDomes = [];
+    this.skyArrows = [];
+    this.rockSlabs = [];
+    this.airCones = [];
+    this.mugetsuDarkTimer = 0;
     this.delayedCuts = [];
     this.giantFists = [];
     this.shockwaves = [];
@@ -2162,17 +2184,38 @@ export class BattleEngine {
     }
 
     if (move.id === 'serious_punch') {
-      // Saitama's sky-splitting Serious Punch!
+      // Saitama's sky-splitting Serious Punch + colossal air-pressure shock cone!
       audio.playSeriousPunch(audioPan(f.x));
-      this.triggerImpactFrame(0.11, true);
-      this.skySplitTimer = 1.6;
+      this.triggerImpactFrame(0.11, true, f.x + f.facing * 28, f.y, f.z + 24, 'serious');
+      this.airCones.push({
+        x: f.x + f.facing * 24,
+        y: f.y,
+        z: f.z + 24,
+        dir: f.facing,
+        life: 0.65,
+        maxLife: 0.65,
+      });
+      this.spawnSakugaBolts(f.x + f.facing * 28, f.y, f.z + 24, 'serious', 5, 165, 4.4);
+      this.spawnGroundTrench(f.x + f.facing * 32, f.y, 128, 'serious');
+      this.skySplitTimer = 1.8;
       this.shakeMag = 14;
       this.hitstop = 0.11;
       this.spawnShockwave(f.x + f.facing * 28, f.y, 130, '#fef9c3');
-      this.spawnDebris(f.x + f.facing * 48, f.y, 6, 12);
+      this.spawnDebris(f.x + f.facing * 48, f.y, 6, 8);
+    } else if (move.id === 'mugetsu') {
+      // Ichigo Final Getsuga Tenshou: world plunges obsidian pitch-black with one heavens-splitting slash!
+      audio.playSlash(audioPan(f.x), true);
+      audio.playSeriousPunch(audioPan(f.x));
+      this.mugetsuDarkTimer = 1.25;
+      this.triggerImpactFrame(0.12, false, f.x + f.facing * 40, f.y, f.z + 24, 'getsuga');
+      this.spawnSakugaBolts(f.x + f.facing * 40, f.y, f.z + 24, 'getsuga', 6, 175, 4.5);
+      this.spawnGroundTrench(f.x + f.facing * 40, f.y, 130, 'getsuga');
+      this.shakeMag = 14;
+      this.hitstop = 0.1;
     } else {
       audio.playBeam(audioPan(f.x));
-      this.triggerImpactFrame(0.055, false);
+      this.triggerImpactFrame(0.055, false, f.x + f.facing * 24, f.y, f.z + 22, getFighterSakugaStyle(f.def.id, f.transformed));
+      this.spawnGroundTrench(f.x + f.facing * 20, f.y, move.kiCost >= 50 ? 96 : 62, getFighterSakugaStyle(f.def.id, f.transformed));
       this.shakeMag = Math.max(this.shakeMag, move.kiCost >= 50 ? 8 : 5);
     }
 
@@ -2433,9 +2476,119 @@ export class BattleEngine {
       return;
     }
 
+    // NARUTO: Wind Style Rasenshuriken thrown 4-blade projectile -> expands into giant wind vortex dome!
+    if (f.def.id === 'naruto' && move.id === 'rasenshuriken') {
+      f.facing = target.x >= f.x ? 1 : -1;
+      f.pose = 'special';
+      audio.playOdmZip(pan);
+      audio.playSlash(pan, false);
+      this.spawnGroundTrench(f.x + f.facing * 20, f.y, 64, 'ki_blue');
+      this.spawnSakugaEmbers(f.x + f.facing * 22, f.y, f.z + 24, 'water', 14, 130);
+      this.projectiles.push({
+        id: this.nextId++,
+        ownerUid: f.uid,
+        x: f.x + f.facing * 22,
+        y: f.y,
+        z: f.z + 24,
+        vx: f.facing * 275,
+        vy: (target.y - f.y) * 0.65,
+        vz: 0,
+        radius: 20,
+        damage: move.damage * this.getDamageScale(f),
+        knockback: move.knockback,
+        launchZ: move.launchZ,
+        color: '#38bdf8',
+        secondaryColor: '#f0f9ff',
+        life: 1.5,
+        maxLife: 1.5,
+        kind: 'rasenshuriken_proj',
+        hitSet: new Set<string>(),
+      });
+      return;
+    }
+
+    // SASUKE: Indra's Arrow / Kirin diagonal Susanoo sky-piercing lightning arrow!
+    if (f.def.id === 'sasuke' && move.id === 'indras_arrow') {
+      f.facing = target.x >= f.x ? 1 : -1;
+      f.pose = 'special';
+      audio.playLightning(audioPan(target.x));
+      audio.playExplosion(audioPan(target.x));
+      this.triggerImpactFrame(0.095, true, target.x, target.y, 26, 'chidori');
+      this.skyArrows.push({
+        x0: target.x - f.facing * 125,
+        y0: target.y,
+        z0: 255,
+        x1: target.x,
+        y1: target.y,
+        z1: 4,
+        color: '#a855f7',
+        core: '#ffffff',
+        life: 0.72,
+        maxLife: 0.72,
+      });
+      this.spawnSakugaBolts(target.x, target.y, 24, 'chidori', 6, 165, 4.2);
+      this.spawnGroundTrench(target.x, target.y, 118, 'chidori');
+      this.spawnSakugaEmbers(target.x, target.y, 22, 'chidori', 26, 175);
+      this.arenaRenderer.addDecal({ x: target.x, y: target.y, kind: 'crater', radius: 52, color: '#a855f7', alpha: 0.7 });
+      this.shakeMag = 14;
+      this.hitstop = 0.09;
+      for (const o of this.fighters) {
+        if (!o.alive || o.uid === f.uid) continue;
+        if (Math.hypot(o.x - target.x, (o.y - target.y) * 1.4) <= 125) {
+          this.applyDamage(f, o, move.damage * this.getDamageScale(f), move.knockback, move.launchZ, '#a855f7', true);
+        }
+      }
+      return;
+    }
+
+    // LEVI: Ackerman Blitz — 3-angle high-speed ODM grapple crisscross slice around target!
+    if (f.def.id === 'levi' && move.id === 'ackerman_blitz') {
+      const startX = f.x;
+      const startY = f.y;
+      const startZ = f.z + 24;
+      f.odmTimer = 0.85;
+      f.odmAnchorX = target.x;
+      f.odmAnchorZ = 185;
+      f.spinTimer = 0.52;
+      f.vz = 145;
+      audio.playOdmZip(pan);
+      audio.playSlash(audioPan(target.x), false);
+      const pts: Array<[number, number, number]> = [
+        [target.x - 58, target.y - 8, 86],
+        [target.x + 56, target.y + 8, 34],
+        [target.x - 36, target.y, 14],
+      ];
+      let px = startX, py = startY, pz = startZ;
+      for (let k = 0; k < pts.length; k++) {
+        const [nx, ny, nz] = pts[k];
+        this.spawnWarpLink(px, py, pz, nx, ny, nz, 'wind');
+        this.delayedCuts.push({
+          x: target.x + (k - 1) * 12,
+          y: target.y,
+          z: target.z + 18 + (k - 1) * 8,
+          angle: k === 0 ? 0.65 : k === 1 ? -0.65 : 0.08,
+          length: 76,
+          color: k === 1 ? '#38bdf8' : '#ffffff',
+          ownerUid: f.uid,
+          targetUid: target.uid,
+          damage: (move.damage / 3.2) * this.getDamageScale(f),
+          delay: 0.06 + k * 0.07,
+          detonated: false,
+          life: 0.45 + k * 0.07,
+        });
+        px = nx; py = ny; pz = nz;
+      }
+      f.x = Math.max(-STAGE_HALF_X + 20, Math.min(STAGE_HALF_X - 20, target.x + (target.x > 0 ? -44 : 44)));
+      f.y = target.y;
+      f.facing = target.x >= f.x ? 1 : -1;
+      this.triggerImpactFrame(0.07, true, target.x, target.y, 24, 'wind');
+      this.spawnSakugaEmbers(target.x, target.y, 24, 'wind', 18, 155);
+      return;
+    }
+
     // LEVI: ODM Grapple zip + Beyblade spinning slash!
-    if (f.def.id === 'levi' && (move.id === 'spin_slash' || move.id === 'ackerman_blitz')) {
-      f.spinTimer = move.id === 'ackerman_blitz' ? 0.65 : 0.45;
+    if (f.def.id === 'levi' && move.id === 'spin_slash') {
+      f.spinTimer = 0.45;
       f.odmTimer = 0.65;
       f.odmAnchorX = target.x;
       f.odmAnchorZ = 175;
@@ -2806,14 +2959,16 @@ export class BattleEngine {
         for (let i = 0; i < count; i++) {
           const spreadY = count === 1 ? 0 : (i - (count - 1) / 2) * 18;
           const pKind: ProjectileEntity['kind'] =
-            move.id === 'getsuga' || move.id === 'phoenix' || move.id === 'clear_sky'
+            move.id === 'getsuga'
+              ? 'getsuga_wave'
+              : move.id === 'phoenix' || move.id === 'clear_sky'
               ? 'slash'
               : move.id === 'kunai_storm'
               ? 'shuriken'
               : move.id === 'fireball'
               ? 'fireball'
               : move.id === 'thunder_spear'
-              ? 'arrow'
+              ? 'spear'
               : 'orb';
           this.projectiles.push({
             id: this.nextId++,
@@ -2821,18 +2976,19 @@ export class BattleEngine {
             x: f.x + f.facing * 18,
             y: f.y + spreadY * 0.22,
             z: f.z + 20,
-            vx: f.facing * (pKind === 'orb' ? 240 : 285),
+            vx: f.facing * (pKind === 'orb' ? 245 : pKind === 'spear' ? 320 : 285),
             vy: spreadY * 0.85,
             vz: 0,
-            radius: count === 1 ? 18 : 10,
+            radius: pKind === 'fireball' ? 24 : pKind === 'getsuga_wave' ? 22 : count === 1 ? 18 : 10,
             damage: move.damage * this.getDamageScale(f),
             knockback: move.knockback,
             launchZ: move.launchZ,
-            color: move.color,
+            color: f.def.id === 'ichigo' && f.transformed ? '#dc2626' : move.color,
             secondaryColor: move.secondaryColor,
             life: 1.7,
             maxLife: 1.7,
             kind: pKind,
+            bankai: f.def.id === 'ichigo' && f.transformed,
             hitSet: new Set<string>(),
             curveY: f.def.id === 'vegeta' ? (i - 2) * 26 : 0,
           });
@@ -2867,22 +3023,43 @@ export class BattleEngine {
         break;
       }
       case 'uppercut': {
-        // Saitama Table Flip — massive rock slabs launched straight out of the floor!
+        // Saitama Table Flip — colossal inked rock slabs erupting & tumbling skyward!
         f.pose = 'uppercut';
         audio.playExplosion(pan);
-        this.triggerImpactFrame(0.075, false);
+        this.triggerImpactFrame(0.085, false, f.x + f.facing * 32, f.y, 20, 'serious');
         f.vz = 115;
+        const arena = ARENA_MAP[this.arenaId];
+        for (let k = 0; k < 8; k++) {
+          this.rockSlabs.push({
+            x: f.x + f.facing * (18 + k * 22) + (Math.random() - 0.5) * 24,
+            y: f.y + (Math.random() - 0.5) * 24,
+            z: 6 + (k % 3) * 10,
+            vx: f.facing * (45 + k * 14) + (Math.random() - 0.5) * 35,
+            vy: (Math.random() - 0.5) * 28,
+            vz: 175 + Math.random() * 140,
+            w: 16 + (k % 3) * 8,
+            h: 10 + (k % 2) * 6,
+            colorTop: arena.platformTop,
+            colorSide: arena.platformFace,
+            tilt: (Math.random() - 0.5) * 0.5,
+            tiltV: (Math.random() > 0.5 ? 1 : -1) * (4.5 + Math.random() * 5),
+            life: 1.35 + Math.random() * 0.35,
+            maxLife: 1.7,
+          });
+        }
         this.arenaRenderer.addDecal({
           x: f.x + f.facing * 28,
           y: f.y,
           kind: 'crater',
-          radius: 36,
+          radius: 46,
           color: move.secondaryColor,
-          alpha: 0.68,
+          alpha: 0.72,
         });
+        this.spawnGroundTrench(f.x + f.facing * 32, f.y, 112, 'serious');
+        this.spawnSakugaBolts(f.x + f.facing * 32, f.y, 20, 'serious', 4, 130, 3.6);
         this.spawnShockwave(f.x + f.facing * 28, f.y, 92, '#fde047');
-        this.spawnDebris(f.x + f.facing * 32, f.y, 12, 14);
-        this.shakeMag = 11;
+        this.spawnDebris(f.x + f.facing * 32, f.y, 12, 8);
+        this.shakeMag = 13;
         for (const o of this.fighters) {
           if (!o.alive || o.uid === f.uid) continue;
           if (Math.hypot(o.x - f.x, (o.y - f.y) * 1.4) <= move.range * 1.15) {
@@ -3455,6 +3632,35 @@ export class BattleEngine {
       this.wheelAuras[i].life -= dt;
       if (this.wheelAuras[i].life <= 0) this.wheelAuras.splice(i, 1);
     }
+    for (let i = this.windDomes.length - 1; i >= 0; i--) {
+      this.windDomes[i].life -= dt;
+      if (this.windDomes[i].life <= 0) this.windDomes.splice(i, 1);
+    }
+    for (let i = this.skyArrows.length - 1; i >= 0; i--) {
+      this.skyArrows[i].life -= dt;
+      if (this.skyArrows[i].life <= 0) this.skyArrows.splice(i, 1);
+    }
+    for (let i = this.rockSlabs.length - 1; i >= 0; i--) {
+      const s = this.rockSlabs[i];
+      s.life -= dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.z += s.vz * dt;
+      s.vz -= 290 * dt;
+      s.tilt += s.tiltV * dt;
+      if (s.z < 0) {
+        s.z = 0;
+        s.vz = Math.abs(s.vz) * 0.25;
+      }
+      if (s.life <= 0) this.rockSlabs.splice(i, 1);
+    }
+    for (let i = this.airCones.length - 1; i >= 0; i--) {
+      this.airCones[i].life -= dt;
+      if (this.airCones[i].life <= 0) this.airCones.splice(i, 1);
+    }
+    if (this.mugetsuDarkTimer > 0) {
+      this.mugetsuDarkTimer = Math.max(0, this.mugetsuDarkTimer - dt);
+    }
   }
 
   private updateDelayedCuts(dt: number): void {
@@ -3572,7 +3778,22 @@ export class BattleEngine {
           p.hitSet.add(f.uid);
           const owner = this.fighters.find((o) => o.uid === p.ownerUid) ?? null;
           this.applyDamage(owner, f, p.damage, p.knockback, p.launchZ, p.color, p.radius >= 16);
-          if (p.kind !== 'slash' && p.kind !== 'purple') {
+          if (p.kind === 'rasenshuriken_proj') {
+            audio.playExplosion(audioPan(p.x));
+            audio.playSlash(audioPan(p.x), true);
+            this.windDomes.push({ x: p.x, y: p.y, z: p.z, maxRadius: 72, life: 0.72, maxLife: 0.72 });
+            this.spawnSakugaBolts(p.x, p.y, p.z, 'ki_blue', 5, 130, 3.6);
+            this.spawnGroundTrench(p.x, p.y, 98, 'ki_blue');
+            this.triggerImpactFrame(0.085, true, p.x, p.y, p.z, 'ki_blue');
+            this.shakeMag = 12;
+          } else if (p.kind === 'spear') {
+            audio.playExplosion(audioPan(p.x));
+            this.spawnShockwave(p.x, p.y, 68, '#f97316');
+            this.spawnGroundTrench(p.x, p.y, 72, 'sun');
+            this.spawnSakugaEmbers(p.x, p.y, p.z, 'sun', 16, 150);
+            this.shakeMag = 10;
+          }
+          if (p.kind !== 'slash' && p.kind !== 'purple' && p.kind !== 'getsuga_wave' && p.kind !== 'cyclone') {
             this.projectiles.splice(i, 1);
           }
           break;
@@ -4296,6 +4517,31 @@ export class BattleEngine {
       drawFirePillar(bctx, p.sx, p.groundY, fp, this.elapsed);
     }
 
+    // Naruto Rasenshuriken colossal expanding wind-blade vortex domes!
+    for (const wd of this.windDomes) {
+      const p = project(wd.x, wd.y, wd.z);
+      drawWindVortexDome(bctx, p.sx, p.sy, wd, this.elapsed);
+    }
+
+    // Sasuke Indra's Arrow / Kirin diagonal sky-piercing Susanoo lightning arrows!
+    for (const sa of this.skyArrows) {
+      const p0 = project(sa.x0, sa.y0, sa.z0);
+      const p1 = project(sa.x1, sa.y1, sa.z1);
+      drawSkyArrow(bctx, p0.sx, p0.sy, p1.sx, p1.sy, sa.color, sa.core, Math.max(0, sa.life / sa.maxLife));
+    }
+
+    // Saitama Serious Table Flip tumbling inked earth/rock slabs!
+    for (const slab of this.rockSlabs) {
+      const sp = project(slab.x, slab.y, slab.z);
+      drawRockSlab(bctx, sp.sx, sp.sy, slab);
+    }
+
+    // Saitama Serious Punch colossal white air-pressure shock cone!
+    for (const cone of this.airCones) {
+      const cp = project(cone.x, cone.y, cone.z);
+      drawSeriousShockCone(bctx, cp.sx, cp.sy, cone, this.elapsed);
+    }
+
     // Tanjiro spinning 360° ukiyo-e Water Wheel / Clear Blue Sky halo auras!
     for (const wa of this.wheelAuras) {
       const owner = this.fighters.find((f) => f.uid === wa.ownerUid && f.alive);
@@ -4540,6 +4786,15 @@ export class BattleEngine {
         bctx.fillText(c.label.toUpperCase(), 200, bandY + bandH * 0.54);
         bctx.restore();
       }
+    }
+
+    // Ichigo Final Getsuga Tenshou (Mugetsu) obsidian darkness sky shroud!
+    if (this.mugetsuDarkTimer > 0) {
+      bctx.save();
+      bctx.globalAlpha = Math.min(0.68, this.mugetsuDarkTimer * 0.72);
+      bctx.fillStyle = '#04040a';
+      bctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+      bctx.restore();
     }
 
     // 5. Screen-space flash frame!
@@ -4929,6 +5184,15 @@ export class BattleEngine {
           drawSakugaBolt(ctx, cx - sep, cy, cx + sep, cy, 'void', 2.8, Math.floor(this.elapsed * 26), 0.92);
         }
         ctx.restore();
+      } else if (f.chargeMove.id === 'final_flash') {
+        const r = 10 + Math.sin(this.elapsed * 48) * 3 + prog * 18;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        drawPixelEnergyOrb(ctx, cx, cy, r, '#facc15', '#ffffff', this.elapsed, true);
+        const tk = Math.floor(this.elapsed * 24);
+        drawSakugaBolt(ctx, cx - 44 * p.scale, cy - 28 * p.scale, cx, cy, 'ki_gold', 2.8, tk + 1, 0.92);
+        drawSakugaBolt(ctx, cx + 44 * p.scale, cy + 20 * p.scale, cx, cy, 'ki_gold', 2.8, tk + 5, 0.92);
+        ctx.restore();
       } else {
         const r = 6 + Math.sin(this.elapsed * 42) * 2.5 + prog * 12;
         ctx.save();
@@ -5035,6 +5299,24 @@ export class BattleEngine {
       strokePixelEllipse(ctx, 0, 0, proj.radius + 5 + Math.round(Math.sin(this.elapsed * 30) * 3), proj.radius + 5, 2, '#ffffff');
       const tick = Math.floor(this.elapsed * 18);
       drawPixelLightning(ctx, -proj.radius - 4, -4, proj.radius + 4, 4, 4, 5, '#e879f9', 1, tick);
+    } else if (proj.kind === 'getsuga_wave') {
+      drawGetsugaWave(ctx, proj.radius, Boolean(proj.bankai));
+    } else if (proj.kind === 'rasenshuriken_proj') {
+      drawRasenshurikenOrb(ctx, proj.radius, this.elapsed);
+    } else if (proj.kind === 'fireball') {
+      drawGrandFireball(ctx, proj.radius, this.elapsed);
+    } else if (proj.kind === 'spear') {
+      // Whistling Levi Thunder Spear rocket + trailing wire & smoke plume!
+      ctx.fillStyle = 'rgba(226,232,240,0.6)';
+      ctx.fillRect(-34, -1, 20, 2);
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(-15, -4, 30, 8);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-13, -2, 22, 4);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(6, -3, 8, 6);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(-16, -2, 5, 4);
     } else if (proj.kind === 'cyclone') {
       drawPhoenixCyclone(ctx, 0, 0, proj.radius, this.elapsed, proj.color, proj.secondaryColor);
     } else if (proj.kind === 'solar_ring') {
@@ -5103,10 +5385,20 @@ export class BattleEngine {
     ctx.globalAlpha = 0.98;
     const coreH = Math.max(3, Math.round(h * 0.46));
     ctx.fillRect(sx, Math.round(cy - coreH / 2), w, coreH);
-    // Crisp pixel shockwave rings travelling down the beam!
+    // Crisp pixel shockwave rings travelling down the beam + spiral energy helix!
     for (let k = 0; k < 3; k++) {
       const rx = start.sx + b.dir * ((this.elapsed * 420 + k * 90) % Math.max(40, w));
       strokePixelEllipse(ctx, rx, cy, 5, Math.max(6, Math.round(h * 0.68)), 2, '#ffffff');
+    }
+    const stepX = 12;
+    let prevHx = Math.round(start.sx);
+    let prevHy = cy;
+    for (let off = stepX; off <= w; off += stepX) {
+      const hx = Math.round(start.sx + b.dir * off);
+      const hy = Math.round(cy + Math.sin(off * 0.14 - this.elapsed * 30) * h * 0.56);
+      drawPixelLine(ctx, prevHx, prevHy, hx, hy, 2, '#ffffff');
+      prevHx = hx;
+      prevHy = hy;
     }
     // Pixel-art origin flare & starburst
     drawPixelEnergyOrb(ctx, start.sx, cy, Math.round(h * 0.7), b.color, '#ffffff', this.elapsed, false);
