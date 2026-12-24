@@ -32,20 +32,25 @@ import {
   strokePixelEllipse,
 } from './pixelVfx';
 import {
+  drawFirePillar,
   drawGroundTrench,
+  drawPhoenixCyclone,
   drawSakugaBolt,
   drawSakugaEmber,
   drawSakugaImpactFrame,
   drawSakugaSlashWave,
+  drawSpinningWheelAura,
   drawUfotableRibbon,
   drawWarpLink,
   getFighterSakugaStyle,
   SAKUGA_PALETTES,
+  type FirePillar,
   type GroundTrench,
   type HakiBolt,
   type SakugaEmber,
   type SakugaStyle,
   type WarpLink,
+  type WaterWheelAura,
 } from './sakugaVfx';
 import type {
   ArenaId,
@@ -136,7 +141,7 @@ interface ProjectileEntity {
   secondaryColor: string;
   life: number;
   maxLife: number;
-  kind: 'orb' | 'slash' | 'shuriken' | 'fireball' | 'arrow' | 'purple' | 'fist';
+  kind: 'orb' | 'slash' | 'shuriken' | 'fireball' | 'arrow' | 'purple' | 'fist' | 'cyclone' | 'red_pulse' | 'solar_ring';
   hitSet: Set<string>;
   frozenByInfinity?: boolean;
   curveY?: number;
@@ -395,6 +400,8 @@ export class BattleEngine {
   private warpLinks: WarpLink[] = [];
   private embers: SakugaEmber[] = [];
   private groundTrenches: GroundTrench[] = [];
+  private firePillars: FirePillar[] = [];
+  private wheelAuras: WaterWheelAura[] = [];
   private delayedCuts: DelayedCut[] = [];
   private giantFists: GiantFist[] = [];
   private shockwaves: ShockwaveRing[] = [];
@@ -1064,6 +1071,8 @@ export class BattleEngine {
     this.warpLinks = [];
     this.embers = [];
     this.groundTrenches = [];
+    this.firePillars = [];
+    this.wheelAuras = [];
     this.delayedCuts = [];
     this.giantFists = [];
     this.shockwaves = [];
@@ -2122,8 +2131,34 @@ export class BattleEngine {
         hitSet: new Set<string>(),
       });
       this.shakeMag = Math.max(this.shakeMag, 9);
+      this.spawnSakugaBolts(f.x + f.facing * 24, f.y, f.z + 24, 'void', 5, 140, 4.0);
+      this.spawnGroundTrench(f.x + f.facing * 24, f.y, 92, 'void');
       this.spawnShockwave(f.x + f.facing * 20, f.y, 70, '#c084fc');
       return;
+    }
+
+    if (move.id === 'dragon_damnation') {
+      // Zoro King of Hell: twin roaring Asura dragon ribbons flanking a massive emerald/violet slash wave!
+      audio.playSlash(audioPan(f.x), true);
+      audio.playExplosion(audioPan(f.x));
+      this.triggerImpactFrame(0.095, true, f.x + f.facing * 45, f.y, f.z + 24, 'asura');
+      for (let k = -1; k <= 1; k += 2) {
+        this.ribbons.push({
+          x: f.x + f.facing * 24,
+          y: f.y + k * 14,
+          z: f.z + 24 + k * 12,
+          facing: f.facing,
+          color: k === -1 ? '#10b981' : '#a78bfa',
+          core: '#ecfdf5',
+          life: 0.78,
+          maxLife: 0.78,
+          phase: k * 2.5,
+          style: 'asura',
+          scale: 1.45,
+        });
+      }
+      this.spawnSakugaBolts(f.x + f.facing * 35, f.y, f.z + 24, 'asura', 5, 145, 4.0);
+      this.spawnGroundTrench(f.x + f.facing * 35, f.y, 88, 'asura');
     }
 
     if (move.id === 'serious_punch') {
@@ -2239,29 +2274,33 @@ export class BattleEngine {
         return;
       }
       if (move.id === 'gatling') {
+        // Dense anime Jet Gatling cone: 18 blurred stretching fist streaks + steam shock ring!
         f.pose = 'attack2';
-        f.squashX = 1.22;
-        f.squashY = 0.84;
+        f.squashX = 1.24;
+        f.squashY = 0.82;
         audio.playRubberSnap(pan);
-        this.spawnBurst(f.x + f.facing * 16, f.y, f.z + 20, 8, '#fecdd3', '#facc15', 80);
-        for (let i = 0; i < 8; i++) {
+        audio.playHit(false, pan, 6);
+        this.spawnGroundTrench(f.x + f.facing * 24, f.y, 48, 'haki');
+        this.spawnSakugaEmbers(f.x + f.facing * 20, f.y, f.z + 22, 'haki', 10, 115);
+        for (let i = 0; i < 18; i++) {
+          const fan = ((i / 17) - 0.5) * 42;
           this.projectiles.push({
             id: this.nextId++,
             ownerUid: f.uid,
-            x: f.x + f.facing * 14,
-            y: f.y + (Math.random() - 0.5) * 26,
-            z: f.z + 12 + Math.random() * 20,
-            vx: f.facing * (300 + Math.random() * 90),
-            vy: (Math.random() - 0.5) * 32,
+            x: f.x + f.facing * (12 + (i % 3) * 8),
+            y: f.y + fan * 0.55,
+            z: f.z + 8 + ((i * 7) % 28),
+            vx: f.facing * (355 + (i % 4) * 48),
+            vy: fan * 1.1,
             vz: 0,
-            radius: 10,
-            damage: 14 * this.getDamageScale(f),
-            knockback: 26,
-            launchZ: 20,
-            color: f.transformed ? '#f8fafc' : '#dc2626',
+            radius: i % 3 === 0 ? 11 : 8,
+            damage: 6.5 * this.getDamageScale(f),
+            knockback: 22,
+            launchZ: 16,
+            color: f.transformed ? '#f8fafc' : i % 2 === 0 ? '#dc2626' : '#f0bc90',
             secondaryColor: '#fde047',
-            life: 0.35,
-            maxLife: 0.35,
+            life: 0.28 + (i % 3) * 0.04,
+            maxLife: 0.36,
             kind: 'fist',
             hitSet: new Set<string>(),
           });
@@ -2455,33 +2494,233 @@ export class BattleEngine {
       return;
     }
 
-    // TANJIRO: ufotable Water Breathing / Hinokami Kagura Dragon Ribbon + Embers!
+    // TANJIRO: Exact anime Water Wheel, Clear Blue Sky & Sun Halo Dragon!
     if (f.def.id === 'tanjiro') {
-      const isSun = f.transformed || move.id === 'sun_dragon' || move.id === 'clear_sky';
-      const st: SakugaStyle = isSun ? 'sun' : 'water';
-      if (isSun) {
-        audio.playFireBurst(pan);
-        this.spawnShockwave(f.x, f.y, 56, '#f97316');
-      } else {
+      if (move.id === 'water_wheel') {
+        // 2nd Form: Water Wheel — vertical somersault wrapped in a spinning ukiyo-e wave wheel!
+        f.facing = target.x >= f.x ? 1 : -1;
+        f.pose = 'air_dash';
+        f.spinTimer = 0.54;
+        f.vz = 165;
+        f.vx = f.facing * 270;
+        f.vy = (target.y - f.y) * 2.2;
         audio.playWaterWave(pan);
-        this.spawnShockwave(f.x, f.y, 52, '#38bdf8');
+        audio.playSlash(pan, false);
+        this.wheelAuras.push({
+          ownerUid: f.uid,
+          ink: '#061529',
+          colorOuter: '#0369a1',
+          colorMid: '#38bdf8',
+          colorCore: '#f0f9ff',
+          radius: 30,
+          spinSpeed: 22,
+          life: 0.58,
+          maxLife: 0.58,
+        });
+        this.spawnGroundTrench(f.x, f.y, 58, 'water');
+        this.spawnSakugaEmbers(f.x + f.facing * 18, f.y, f.z + 24, 'water', 16, 130);
+        return;
       }
-      this.spawnGroundTrench(f.x + f.facing * 20, f.y, 64, st);
-      this.spawnSakugaEmbers(f.x + f.facing * 26, f.y, f.z + 22, st, 16, 130);
-      this.spawnSakugaBolts(f.x + f.facing * 26, f.y, f.z + 24, st, 2, 95, 2.8);
+      if (move.id === 'clear_sky') {
+        // Hinokami Kagura: Clear Blue Sky — 360° blazing solar halo ring cleave!
+        f.facing = target.x >= f.x ? 1 : -1;
+        f.pose = 'attack2';
+        f.spinTimer = 0.44;
+        f.vz = 145;
+        audio.playFireBurst(pan);
+        this.wheelAuras.push({
+          ownerUid: f.uid,
+          ink: '#290a04',
+          colorOuter: '#b91c1c',
+          colorMid: '#f97316',
+          colorCore: '#fef9c3',
+          radius: 38,
+          spinSpeed: 26,
+          life: 0.52,
+          maxLife: 0.52,
+        });
+        this.spawnSakugaBolts(f.x, f.y, f.z + 26, 'sun', 3, 105, 3.2);
+        this.spawnSakugaEmbers(f.x, f.y, f.z + 26, 'sun', 18, 145);
+        this.projectiles.push({
+          id: this.nextId++,
+          ownerUid: f.uid,
+          x: f.x + f.facing * 20,
+          y: f.y,
+          z: f.z + 22,
+          vx: f.facing * 265,
+          vy: (target.y - f.y) * 0.65,
+          vz: 0,
+          radius: 24,
+          damage: move.damage * this.getDamageScale(f),
+          knockback: move.knockback,
+          launchZ: move.launchZ,
+          color: '#f97316',
+          secondaryColor: '#fef9c3',
+          life: 1.4,
+          maxLife: 1.4,
+          kind: 'solar_ring',
+          hitSet: new Set<string>(),
+        });
+        return;
+      }
+      if (move.id === 'sun_dragon') {
+        // Sun Halo Dragon Head Dance — 3 colossal sweeping solar flame dragons across the arena!
+        f.facing = target.x >= f.x ? 1 : -1;
+        f.pose = 'special';
+        audio.playFireBurst(pan);
+        audio.playExplosion(audioPan(target.x));
+        this.triggerImpactFrame(0.095, true, target.x, target.y, 28, 'sun');
+        for (let k = -1; k <= 1; k++) {
+          this.ribbons.push({
+            x: f.x + f.facing * (28 + Math.abs(k) * 18),
+            y: f.y + k * 14,
+            z: f.z + 24 + k * 16,
+            facing: f.facing,
+            color: '#f97316',
+            core: '#fef9c3',
+            life: 0.85,
+            maxLife: 0.85,
+            phase: k * 2.1,
+            style: 'sun',
+            scale: 1.5,
+          });
+        }
+        this.firePillars.push({
+          x: target.x,
+          y: target.y,
+          radius: 36,
+          height: 220,
+          outerColor: '#b91c1c',
+          midColor: '#f97316',
+          coreColor: '#fef9c3',
+          life: 0.62,
+          maxLife: 0.62,
+        });
+        this.spawnSakugaBolts(target.x, target.y, 28, 'sun', 5, 145, 4.0);
+        this.spawnSakugaEmbers(target.x, target.y, 24, 'sun', 24, 165);
+        this.spawnGroundTrench(target.x, target.y, 98, 'sun');
+        this.shakeMag = 12;
+        this.hitstop = 0.085;
+        for (const o of this.fighters) {
+          if (!o.alive || o.uid === f.uid) continue;
+          this.applyDamage(f, o, move.damage * this.getDamageScale(f), move.knockback, move.launchZ, '#f97316', true);
+        }
+        return;
+      }
+      // Basic Surface Slash — crisp ukiyo-e Water/Sun dragon curl!
+      const isSun = f.transformed;
+      const st: SakugaStyle = isSun ? 'sun' : 'water';
+      if (isSun) audio.playFireBurst(pan);
+      else audio.playWaterWave(pan);
+      this.spawnSakugaEmbers(f.x + f.facing * 24, f.y, f.z + 22, st, 12, 115);
       this.ribbons.push({
-        x: f.x + f.facing * 22,
+        x: f.x + f.facing * 20,
         y: f.y,
         z: f.z + 22,
         facing: f.facing,
         color: isSun ? '#f97316' : '#38bdf8',
         core: isSun ? '#fef08a' : '#e0f2fe',
-        life: 0.58,
-        maxLife: 0.58,
+        life: 0.48,
+        maxLife: 0.48,
         phase: Math.random() * 6,
         style: st,
-        scale: isSun ? 1.25 : 1.15,
+        scale: isSun ? 1.15 : 1.05,
       });
+    }
+
+    // ZORO: 1080 Pound Phoenix triple spiraling tornado blade waves!
+    if (f.def.id === 'zoro' && move.id === 'phoenix') {
+      f.facing = target.x >= f.x ? 1 : -1;
+      f.pose = 'attack2';
+      audio.playSlash(pan, false);
+      this.spawnGroundTrench(f.x + f.facing * 18, f.y, 56, 'asura');
+      this.spawnSakugaEmbers(f.x + f.facing * 20, f.y, f.z + 22, 'asura', 14, 130);
+      for (let i = -1; i <= 1; i++) {
+        this.projectiles.push({
+          id: this.nextId++,
+          ownerUid: f.uid,
+          x: f.x + f.facing * 20,
+          y: f.y + i * 16,
+          z: f.z + 22,
+          vx: f.facing * 290,
+          vy: i * 28,
+          vz: 0,
+          radius: 19,
+          damage: (move.damage * 0.65) * this.getDamageScale(f),
+          knockback: move.knockback,
+          launchZ: move.launchZ,
+          color: '#10b981',
+          secondaryColor: '#a78bfa',
+          life: 1.5,
+          maxLife: 1.5,
+          kind: 'cyclone',
+          hitSet: new Set<string>(),
+        });
+      }
+      return;
+    }
+
+    // GOJO: Reversal: Red supersonic repulsion orb!
+    if (f.def.id === 'gojo' && move.id === 'reversal_red') {
+      f.facing = target.x >= f.x ? 1 : -1;
+      f.pose = 'special';
+      audio.playFireBurst(pan);
+      this.spawnSakugaBolts(f.x + f.facing * 22, f.y, f.z + 24, 'sun', 3, 85, 3.0);
+      this.spawnGroundTrench(f.x + f.facing * 18, f.y, 50, 'haki');
+      this.projectiles.push({
+        id: this.nextId++,
+        ownerUid: f.uid,
+        x: f.x + f.facing * 22,
+        y: f.y,
+        z: f.z + 24,
+        vx: f.facing * 320,
+        vy: (target.y - f.y) * 0.6,
+        vz: 0,
+        radius: 18,
+        damage: move.damage * this.getDamageScale(f),
+        knockback: move.knockback * 1.35,
+        launchZ: move.launchZ + 20,
+        color: '#ef4444',
+        secondaryColor: '#fecaca',
+        life: 1.4,
+        maxLife: 1.4,
+        kind: 'red_pulse',
+        hitSet: new Set<string>(),
+      });
+      return;
+    }
+
+    // SUKUNA: Divine Flame (Fuga) — towering swirling vertical furnace pillar!
+    if (f.def.id === 'sukuna' && move.id === 'fuga') {
+      f.facing = target.x >= f.x ? 1 : -1;
+      f.pose = 'special';
+      audio.playExplosion(audioPan(target.x));
+      audio.playShrineGong();
+      this.triggerImpactFrame(0.095, true, target.x, target.y, 28, 'sun');
+      this.firePillars.push({
+        x: target.x,
+        y: target.y,
+        radius: 44,
+        height: 290,
+        outerColor: '#991b1b',
+        midColor: '#f97316',
+        coreColor: '#fef9c3',
+        life: 0.92,
+        maxLife: 0.92,
+      });
+      this.spawnSakugaBolts(target.x, target.y, 32, 'shrine', 5, 150, 4.2);
+      this.spawnGroundTrench(target.x, target.y, 118, 'sun');
+      this.spawnSakugaEmbers(target.x, target.y, 28, 'sun', 28, 175);
+      this.arenaRenderer.addDecal({ x: target.x, y: target.y, kind: 'crater', radius: 52, color: '#f97316', alpha: 0.72 });
+      this.shakeMag = 14;
+      this.hitstop = 0.09;
+      for (const o of this.fighters) {
+        if (!o.alive || o.uid === f.uid) continue;
+        if (Math.hypot(o.x - target.x, (o.y - target.y) * 1.4) <= 135) {
+          this.applyDamage(f, o, move.damage * this.getDamageScale(f), move.knockback, move.launchZ, '#f97316', true);
+        }
+      }
+      return;
     }
 
     // SAITAMA: Consecutive Normal Punches wall + Table Flip rock blocks!
@@ -3208,6 +3447,14 @@ export class BattleEngine {
       g.radius = 12 + (g.maxRadius - 12) * Math.pow(t, 0.55);
       if (g.life <= 0) this.groundTrenches.splice(i, 1);
     }
+    for (let i = this.firePillars.length - 1; i >= 0; i--) {
+      this.firePillars[i].life -= dt;
+      if (this.firePillars[i].life <= 0) this.firePillars.splice(i, 1);
+    }
+    for (let i = this.wheelAuras.length - 1; i >= 0; i--) {
+      this.wheelAuras[i].life -= dt;
+      if (this.wheelAuras[i].life <= 0) this.wheelAuras.splice(i, 1);
+    }
   }
 
   private updateDelayedCuts(dt: number): void {
@@ -3245,7 +3492,10 @@ export class BattleEngine {
       if (gf.z <= 4 && !gf.hitDone) {
         gf.hitDone = true;
         audio.playSeriousPunch(audioPan(gf.x));
-        this.triggerImpactFrame(0.095, true);
+        this.triggerImpactFrame(0.095, true, gf.x, gf.y, 24, 'haki');
+        this.spawnSakugaBolts(gf.x, gf.y, 24, 'haki', 6, 175, 4.6);
+        this.spawnGroundTrench(gf.x, gf.y, 132, 'haki');
+        this.spawnSakugaEmbers(gf.x, gf.y, 20, 'haki', 24, 175);
         this.shakeMag = 14;
         this.spawnShockwave(gf.x, gf.y, 136, '#ef4444');
         this.spawnDebris(gf.x, gf.y, 12, 14);
@@ -4013,19 +4263,56 @@ export class BattleEngine {
       bctx.restore();
     }
 
-    // Colossal Gear 5 Bajrang Gun descending fist (crisp pixel-stepped fist!)
+    // Colossal Gear 5 Bajrang Gun descending fist (Haki coating + swirling Gear 5 cloud halo + lightning!)
     for (const gf of this.giantFists) {
       const gp = project(gf.x, gf.y, 0);
       const fp = project(gf.x, gf.y, gf.z);
       bctx.save();
-      fillPixelEllipse(bctx, gp.sx, gp.groundY, 54, 18, 'rgba(0,0,0,0.48)');
-      fillPixelCircle(bctx, fp.sx, fp.sy - 26, 48, '#09090b');
-      fillPixelCircle(bctx, fp.sx, fp.sy - 26, 42, '#f8fafc');
+      fillPixelEllipse(bctx, gp.sx, gp.groundY, 64, 21, 'rgba(0,0,0,0.52)');
+      // Swirling white Gear 5 liberation cloud ring wrapping the descending forearm!
+      strokePixelEllipse(bctx, fp.sx, fp.sy - 46, 56, 16, 5, '#e2e8f0');
+      strokePixelEllipse(bctx, fp.sx, fp.sy - 46, 52, 13, 3, '#ffffff');
+      // Colossal Haki-blackened fist body with crimson rim!
+      fillPixelCircle(bctx, fp.sx, fp.sy - 26, 50, '#09090b');
+      fillPixelCircle(bctx, fp.sx, fp.sy - 26, 44, '#18181b');
+      fillPixelCircle(bctx, fp.sx + 4, fp.sy - 30, 32, '#27272a');
+      // Glowing crimson Conqueror's Haki knuckle rim
+      strokePixelEllipse(bctx, fp.sx, fp.sy - 26, 46, 42, 3, '#dc2626');
+      // Red bandana / wristband cuff
       bctx.fillStyle = '#09090b';
-      bctx.fillRect(Math.round(fp.sx - 29), Math.round(fp.sy - 15), 58, 14);
+      bctx.fillRect(Math.round(fp.sx - 30), Math.round(fp.sy - 15), 60, 14);
       bctx.fillStyle = '#ef4444';
       bctx.fillRect(Math.round(fp.sx - 28), Math.round(fp.sy - 14), 56, 12);
+      // Live crackling Haki lightning arcs around the descending giant fist!
+      const t = Math.floor(this.elapsed * 22);
+      drawSakugaBolt(bctx, fp.sx - 52, fp.sy - 56, fp.sx - 22, fp.sy + 8, 'haki', 3.4, t + 1, 0.94);
+      drawSakugaBolt(bctx, fp.sx + 52, fp.sy - 52, fp.sx + 24, fp.sy + 10, 'haki', 3.4, t + 9, 0.94);
       bctx.restore();
+    }
+
+    // Sukuna Divine Flame (Fuga) & Sun Halo Dragon towering vertical fire pillars!
+    for (const fp of this.firePillars) {
+      const p = project(fp.x, fp.y, 0);
+      drawFirePillar(bctx, p.sx, p.groundY, fp, this.elapsed);
+    }
+
+    // Tanjiro spinning 360° ukiyo-e Water Wheel / Clear Blue Sky halo auras!
+    for (const wa of this.wheelAuras) {
+      const owner = this.fighters.find((f) => f.uid === wa.ownerUid && f.alive);
+      if (!owner) continue;
+      const wp = project(owner.x, owner.y, owner.z + 28);
+      drawSpinningWheelAura(
+        bctx,
+        wp.sx,
+        wp.sy,
+        wa.radius * wp.scale,
+        this.elapsed * wa.spinSpeed * owner.facing,
+        wa.ink,
+        wa.colorOuter,
+        wa.colorMid,
+        wa.colorCore,
+        Math.max(0, wa.life / wa.maxLife)
+      );
     }
 
     // Gojo Lapse: Blue gravity vortex spheres (pixel-art swirling orb!)
@@ -4624,15 +4911,31 @@ export class BattleEngine {
       ctx.restore();
     }
 
-    // Anticipation charge pixel energy sphere right between hands!
+    // Anticipation charge VFX (TRUE Gojo Red + Blue convergence for Hollow Purple!)
     if (f.chargeMove && f.chargePhase > 0) {
-      const r = 6 + Math.sin(this.elapsed * 42) * 2.5 + (1 - f.chargePhase / 0.42) * 12;
-      const orbX = p.sx + f.facing * (beamSprite ? 16 : 12) * p.scale;
-      const orbY = p.sy - 26 * p.scale;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      drawPixelEnergyOrb(ctx, orbX, orbY, r, f.chargeMove.color, '#ffffff', this.elapsed, true);
-      ctx.restore();
+      const maxP = f.chargeMove.kiCost >= 50 ? 0.42 : 0.25;
+      const prog = Math.max(0, Math.min(1, 1 - f.chargePhase / maxP));
+      const cx = p.sx + f.facing * (beamSprite ? 18 : 14) * p.scale;
+      const cy = p.sy - 28 * p.scale;
+      if (f.chargeMove.id === 'hollow_purple') {
+        const sep = (1 - prog) * 38 * p.scale;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        // Red (Reversal) + Blue (Lapse) sliding together to form Hollow Purple!
+        drawPixelEnergyOrb(ctx, cx - sep, cy, (9 + prog * 4) * p.scale, '#ef4444', '#fecaca', this.elapsed, true);
+        drawPixelEnergyOrb(ctx, cx + sep, cy, (9 + prog * 4) * p.scale, '#38bdf8', '#e0f2fe', this.elapsed, true);
+        if (prog > 0.55) {
+          drawPixelEnergyOrb(ctx, cx, cy, (8 + (prog - 0.55) * 28) * p.scale, '#a855f7', '#ffffff', this.elapsed, true);
+          drawSakugaBolt(ctx, cx - sep, cy, cx + sep, cy, 'void', 2.8, Math.floor(this.elapsed * 26), 0.92);
+        }
+        ctx.restore();
+      } else {
+        const r = 6 + Math.sin(this.elapsed * 42) * 2.5 + prog * 12;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        drawPixelEnergyOrb(ctx, cx, cy, r, f.chargeMove.color, '#ffffff', this.elapsed, true);
+        ctx.restore();
+      }
     }
 
     // Naruto spinning pixel Rasengan in hand during dash!
@@ -4732,12 +5035,26 @@ export class BattleEngine {
       strokePixelEllipse(ctx, 0, 0, proj.radius + 5 + Math.round(Math.sin(this.elapsed * 30) * 3), proj.radius + 5, 2, '#ffffff');
       const tick = Math.floor(this.elapsed * 18);
       drawPixelLightning(ctx, -proj.radius - 4, -4, proj.radius + 4, 4, 4, 5, '#e879f9', 1, tick);
+    } else if (proj.kind === 'cyclone') {
+      drawPhoenixCyclone(ctx, 0, 0, proj.radius, this.elapsed, proj.color, proj.secondaryColor);
+    } else if (proj.kind === 'solar_ring') {
+      drawSpinningWheelAura(ctx, 0, 0, proj.radius * 0.85, this.elapsed * 22, '#290a04', '#b91c1c', '#f97316', '#fef9c3', 0.95);
+    } else if (proj.kind === 'red_pulse') {
+      ctx.globalCompositeOperation = 'lighter';
+      drawPixelEnergyOrb(ctx, 0, 0, proj.radius, '#dc2626', '#fef2f2', this.elapsed, true);
+      strokePixelEllipse(ctx, -4, 0, proj.radius + 6, Math.round(proj.radius * 1.15), 3, '#ef4444');
+      strokePixelEllipse(ctx, -12, 0, Math.round(proj.radius * 0.85), Math.round(proj.radius * 1.35), 2, '#fecaca');
     } else if (proj.kind === 'fist') {
-      fillPixelCircle(ctx, 0, 0, 8, '#09090b');
-      fillPixelCircle(ctx, 0, 0, 7, proj.color);
+      // Blurred rubber-fist punch streak for Luffy Jet Gatling & Saitama Consecutive Punches!
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(-26, -3, 24, 6);
       ctx.fillStyle = proj.secondaryColor;
-      ctx.fillRect(-15, -2, 10, 4);
-      ctx.fillRect(-20, -1, 5, 2);
+      ctx.fillRect(-24, -2, 18, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-18, -1, 12, 2);
+      fillPixelCircle(ctx, 2, 0, Math.max(6, Math.round(proj.radius * 0.82)), '#09090b');
+      fillPixelCircle(ctx, 2, 0, Math.max(5, Math.round(proj.radius * 0.68)), proj.color);
+      strokePixelEllipse(ctx, 4, 0, proj.radius + 2, proj.radius + 2, 1, '#fef08a');
     } else if (proj.kind === 'arrow') {
       ctx.fillStyle = proj.color;
       ctx.fillRect(-14, -3, 28, 6);

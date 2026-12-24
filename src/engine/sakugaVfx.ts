@@ -116,6 +116,147 @@ export interface GroundTrench {
   maxLife: number;
 }
 
+export interface FirePillar {
+  x: number;
+  y: number;
+  radius: number;
+  height: number;
+  outerColor: string;
+  midColor: string;
+  coreColor: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface WaterWheelAura {
+  ownerUid: string;
+  colorOuter: string;
+  colorMid: string;
+  colorCore: string;
+  ink: string;
+  radius: number;
+  spinSpeed: number;
+  life: number;
+  maxLife: number;
+}
+
+/**
+ * Draw Tanjiro's iconic 360° spinning ukiyo-e Water Wheel / Clear Blue Sky solar halo ring!
+ * Wraps directly around the somersaulting fighter as they spin through the air.
+ */
+export function drawSpinningWheelAura(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  radius: number,
+  angle: number,
+  ink: string,
+  outer: string,
+  mid: string,
+  core: string,
+  progress: number
+): void {
+  const cx = Math.round(sx);
+  const cy = Math.round(sy);
+  const r = Math.round(radius);
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, progress * 1.4);
+  // Crisp outer ink wheel rim -> saturated wave ring -> bright inner core ring
+  strokePixelEllipse(ctx, cx, cy, r + 3, r + 3, 4, ink);
+  strokePixelEllipse(ctx, cx, cy, r + 1, r + 1, 5, outer);
+  strokePixelEllipse(ctx, cx, cy, r - 1, r - 1, 3, mid);
+  strokePixelEllipse(ctx, cx, cy, r - 3, r - 3, 1, core);
+
+  // Rotating ukiyo-e wave crests / solar flame tongues spiraling around the ring!
+  const spokes = 8;
+  for (let i = 0; i < spokes; i++) {
+    const a0 = angle + (i / spokes) * Math.PI * 2;
+    const a1 = a0 + 0.42;
+    const x0 = cx + Math.cos(a0) * (r + 1);
+    const y0 = cy + Math.sin(a0) * (r + 1);
+    const x1 = cx + Math.cos(a1) * (r + 8);
+    const y1 = cy + Math.sin(a1) * (r + 8);
+    drawPixelLine(ctx, x0, y0, x1, y1, 4, ink);
+    drawPixelLine(ctx, x0, y0, x1, y1, 2, i % 2 === 0 ? core : mid);
+    fillPixelCircle(ctx, x1, y1, 2, core);
+  }
+  ctx.restore();
+}
+
+/**
+ * Draw Sukuna's colossal vertical Divine Flame (Fuga) / roaring inferno pillar!
+ */
+export function drawFirePillar(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  groundY: number,
+  p: FirePillar,
+  elapsed: number
+): void {
+  const ratio = Math.max(0, p.life / p.maxLife);
+  const w = Math.round(p.radius * 2 * (0.45 + 0.55 * Math.sin(Math.min(1, (1 - ratio) * 3.5) * Math.PI * 0.5)) * (0.65 + 0.35 * ratio));
+  const h = Math.round(p.height * (0.55 + 0.45 * Math.min(1, (1 - ratio) * 6)));
+  const cx = Math.round(sx);
+  const gy = Math.round(groundY);
+  const left = cx - Math.round(w / 2);
+
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, ratio * 1.5);
+  // Dark ink edge framing column so the fiery inferno pops violently off any sky
+  ctx.fillStyle = '#180509';
+  ctx.fillRect(left - 3, gy - h, w + 6, h + 4);
+  // Outer crimson flame column with jagged stepped pulsing edges
+  ctx.fillStyle = p.outerColor;
+  ctx.fillRect(left, gy - h, w, h + 2);
+  for (let y = gy - 8; y > gy - h; y -= 14) {
+    const wave = Math.round(Math.sin(elapsed * 26 + y * 0.09) * 8);
+    ctx.fillRect(left - 6 + wave, y - 6, w + 12, 8);
+  }
+  // Swirling molten orange mid-column
+  const mw = Math.max(6, Math.round(w * 0.66));
+  ctx.fillStyle = p.midColor;
+  ctx.fillRect(cx - Math.round(mw / 2), gy - h, mw, h);
+  // White-yellow furnace core
+  const cw = Math.max(3, Math.round(w * 0.34));
+  ctx.fillStyle = p.coreColor;
+  ctx.fillRect(cx - Math.round(cw / 2), gy - h, cw, h);
+
+  // Horizontal swirling flame pressure collars climbing up the pillar!
+  for (let k = 0; k < 4; k++) {
+    const ry = gy - Math.round(((elapsed * 260 + k * (h / 4)) % Math.max(40, h)));
+    strokePixelEllipse(ctx, cx, ry, Math.round(w * 0.72), 9, 2, p.coreColor);
+  }
+  // Molten dome base shock ring
+  fillPixelCircle(ctx, cx, gy - 6, Math.round(w * 0.68), p.outerColor);
+  fillPixelCircle(ctx, cx, gy - 6, Math.round(w * 0.42), p.coreColor);
+  ctx.restore();
+}
+
+/**
+ * Draw Zoro's spiraling emerald 1080 Pound Phoenix tornado blade wave!
+ */
+export function drawPhoenixCyclone(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  radius: number,
+  elapsed: number,
+  color: string,
+  secondary: string
+): void {
+  ctx.save();
+  for (let k = 0; k < 3; k++) {
+    const yOff = (k - 1) * 10;
+    const xWave = Math.round(Math.sin(elapsed * 32 + k * 2.1) * 4);
+    const rw = Math.round(radius * (0.65 + (k === 1 ? 0.35 : 0.1)));
+    strokePixelEllipse(ctx, sx + xWave, sy + yOff, rw + 2, 7, 3, '#062018');
+    strokePixelEllipse(ctx, sx + xWave, sy + yOff, rw, 5, 2, k === 1 ? color : secondary);
+  }
+  drawPixelSlashArc(ctx, sx + 4, sy, radius * 1.15, -1.15, 1.15, 6, '#062018', color, 1);
+  drawPixelSlashArc(ctx, sx + 4, sy, radius * 1.15, -1.05, 1.05, 3, color, '#ecfdf5', 1);
+  ctx.restore();
+}
+
 /** Deterministic integer-snapped jagged lightning polyline points (crisp at 60fps!) */
 function buildJaggedPath(
   sx0: number,
