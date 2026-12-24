@@ -1,0 +1,1659 @@
+{
+  "cellW": 128,
+  "cellH": 96,
+  "anchorX": 64,
+  "anchorY": 92,
+  "paletteColors": 36,
+  "fighters": {
+    "goku": {
+      "sheet": "/sprites/sheets/goku.png",
+      "frames": {
+        "base": {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 68,
+          "contentW": 34,
+          "contentH": 61,
+          "headCrop": [
+            51,
+            28,
+            30,
+            30
+          ]
+        },
+        "t": {
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 73,
+          "contentW": 40,
+          "contentH": 72,
+          "headCrop": [
+            49,
+            20,
+            32,
+            32
+          ]
+        },
+        "atk": {
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 70,
+          "contentW": 61,
+          "contentH": 70,
+          "headCrop": [
+            52,
+            23,
+            31,
+            31
+          ]
+        },
+        "t_atk": {
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 75,
+          "contentW": 41,
+          "contentH": 75,
+          "headCrop": [
+            50,
+            18,
+            33,
+            33
+          ]
+        },
+        "beam": {
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 66,
+          "contentW": 38,
+          "contentH": 66,
+          "headCrop": [
+            51,
+            27,
+            29,
+            29
+          ]
+        },
+        "t_beam": {
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 73,
+          "contentW": 40,
+          "contentH": 73,
+          "headCrop": [
+            48,
+            20,
+            32,
+            32
+          ]
+        },
+        "run1": {
+          "x": 768,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 67,
+          "contentW": 52,
+          "contentH": 67,
+          "headCrop": [
+            55,
+            26,
+            29,
+            29
+          ]
+        },
+        "run2": {
+          "x": 896,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 67,
+          "contentW": 42,
+          "contentH": 67,
+          "headCrop": [
+            51,
+            26,
+            29,
+            29
+          ]
+        },
+        "dash": {
+          "x": 1024,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 64,
+          "contentW": 56,
+          "contentH": 64,
+          "headCrop": [
+            58,
+            29,
+            28,
+            28
+          ]
+        },
+        "t_dash": {
+          "x": 1152,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 69,
+          "contentW": 40,
+          "contentH": 69,
+          "headCrop": [
+            49,
+            24,
+            30,
+            30
+          ]
+        },
+        "guard": {
+          "x": 1280,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 67,
+          "contentW": 39,
+          "contentH": 67,
+          "headCrop": [
+            52,
+            26,
+            29,
+            29
+          ]
+        },
+        "hit": {
+          "x": 1408,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 68,
+          "contentW": 47,
+          "contentH": 66,
+          "headCrop": [
+            51,
+            27,
+            29,
+            29
+          ]
+        }
+      }
+    },
+    "naruto": {
+      "sheet": "/sprites/sheets/naruto.png",
+      "frames": {
+        "base": {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 67,
+          "contentW": 40,
+          "contentH": 67,
+          "headCrop": [
+            52,
+            26,
+            29,
+            29
+          ]
+        },
+        "t": {
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 69,
+          "contentW": 41,
+          "contentH": 69,
+          "headCrop": [
+            52,
+            24,
+            30,
+            30
+          ]
+        },
+        "atk": {
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 68,
+          "contentW": 41,
+          "contentH": 68,
+          "headCrop": [
+            52,
+            25,
+            30,
+            30
+          ]
+        },
+        "t_atk": {
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 72,
+          "contentW": 51,
+          "contentH": 72,
+          "headCrop": [
+            48,
+            21,
+            32,
+            32
+          ]
+        },
+        "run1": {
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 64,
+          "contentW": 52,
+          "contentH": 64,
+          "headCrop": [
+            55,
+            29,
+            28,
+            28
+          ]
+        },
+        "run2": {
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 64,
+          "contentW": 43,
+          "contentH": 64,
+          "headCrop": [
+            55,
+            29,
+            28,
+            28
+          ]
+        },
+        "t_run": {
+          "x": 768,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 69,
+          "contentW": 54,
+          "contentH": 69,
+          "headCrop": [
+            51,
+            24,
+            30,
+            30
+          ]
+        },
+        "dash": {
+          "x": 896,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 62,
+          "contentW": 64,
+          "contentH": 62,
+          "headCrop": [
+            58,
+            31,
+            27,
+            27
+          ]
+        },
+        "jump": {
+          "x": 1024,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 66,
+          "contentW": 40,
+          "contentH": 66,
+          "headCrop": [
+            51,
+            27,
+            29,
+            29
+          ]
+        },
+        "guard": {
+          "x": 1152,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 65,
+          "contentW": 39,
+          "contentH": 65,
+          "headCrop": [
+            51,
+            28,
+            29,
+            29
+          ]
+        },
+        "hit": {
+          "x": 1280,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 66,
+          "contentW": 43,
+          "contentH": 66,
+          "headCrop": [
+            53,
+            27,
+            29,
+            29
+          ]
+        }
+      }
+    },
+    "luffy": {
+      "sheet": "/sprites/sheets/luffy.png",
+      "frames": {
+        "base": {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 68,
+          "contentW": 43,
+          "contentH": 68,
+          "headCrop": [
+            51,
+            25,
+            30,
+            30
+          ]
+        },
+        "t": {
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 72,
+          "contentW": 45,
+          "contentH": 72,
+          "headCrop": [
+            50,
+            21,
+            32,
+            32
+          ]
+        },
+        "atk": {
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 70,
+          "contentW": 44,
+          "contentH": 70,
+          "headCrop": [
+            50,
+            23,
+            31,
+            31
+          ]
+        },
+        "t_atk": {
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 73,
+          "contentW": 46,
+          "contentH": 73,
+          "headCrop": [
+            50,
+            20,
+            32,
+            32
+          ]
+        },
+        "run1": {
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 68,
+          "contentW": 59,
+          "contentH": 68,
+          "headCrop": [
+            53,
+            25,
+            30,
+            30
+          ]
+        },
+        "run2": {
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 66,
+          "contentW": 42,
+          "contentH": 60,
+          "headCrop": [
+            52,
+            33,
+            26,
+            26
+          ]
+        },
+        "dash": {
+          "x": 768,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 66,
+          "contentW": 74,
+          "contentH": 66,
+          "headCrop": [
+            55,
+            27,
+            29,
+            29
+          ]
+        },
+        "jump": {
+          "x": 896,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 69,
+          "contentW": 40,
+          "contentH": 69,
+          "headCrop": [
+            49,
+            24,
+            30,
+            30
+          ]
+        },
+        "guard": {
+          "x": 1024,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 66,
+          "contentW": 42,
+          "contentH": 66,
+          "headCrop": [
+            51,
+            27,
+            29,
+            29
+          ]
+        },
+        "hit": {
+          "x": 1152,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 67,
+          "contentW": 43,
+          "contentH": 67,
+          "headCrop": [
+            55,
+            26,
+            29,
+            29
+          ]
+        }
+      }
+    },
+    "ichigo": {
+      "sheet": "/sprites/sheets/ichigo.png",
+      "frames": {
+        "base": {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 79,
+          "contentW": 56,
+          "contentH": 79,
+          "headCrop": [
+            47,
+            17,
+            36,
+            36
+          ]
+        },
+        "t": {
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 79,
+          "contentW": 55,
+          "contentH": 79,
+          "headCrop": [
+            47,
+            17,
+            36,
+            36
+          ]
+        },
+        "atk": {
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 80,
+          "contentW": 57,
+          "contentH": 80,
+          "headCrop": [
+            51,
+            16,
+            37,
+            37
+          ]
+        },
+        "t_atk": {
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 80,
+          "contentW": 57,
+          "contentH": 80,
+          "headCrop": [
+            45,
+            16,
+            37,
+            37
+          ]
+        },
+        "run1": {
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 62,
+          "contentW": 105,
+          "contentH": 62,
+          "headCrop": [
+            45,
+            33,
+            29,
+            29
+          ]
+        },
+        "run2": {
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 58,
+          "contentW": 105,
+          "contentH": 58,
+          "headCrop": [
+            64,
+            37,
+            27,
+            27
+          ]
+        },
+        "hit": {
+          "x": 768,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 79,
+          "contentW": 56,
+          "contentH": 79,
+          "headCrop": [
+            49,
+            17,
+            36,
+            36
+          ]
+        }
+      }
+    },
+    "gojo": {
+      "sheet": "/sprites/sheets/gojo.png",
+      "frames": {
+        "base": {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 70,
+          "contentW": 44,
+          "contentH": 70,
+          "headCrop": [
+            51,
+            23,
+            31,
+            31
+          ]
+        },
+        "t": {
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 70,
+          "contentW": 44,
+          "contentH": 70,
+          "headCrop": [
+            51,
+            23,
+            31,
+            31
+          ]
+        },
+        "atk": {
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 71,
+          "contentW": 45,
+          "contentH": 71,
+          "headCrop": [
+            50,
+            22,
+            31,
+            31
+          ]
+        },
+        "t_atk": {
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 72,
+          "contentW": 45,
+          "contentH": 72,
+          "headCrop": [
+            50,
+            21,
+            32,
+            32
+          ]
+        },
+        "run1": {
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 68,
+          "contentW": 44,
+          "contentH": 68,
+          "headCrop": [
+            52,
+            25,
+            30,
+            30
+          ]
+        },
+        "run2": {
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 66,
+          "contentW": 44,
+          "contentH": 66,
+          "headCrop": [
+            50,
+            27,
+            29,
+            29
+          ]
+        },
+        "dash": {
+          "x": 768,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 65,
+          "contentW": 48,
+          "contentH": 65,
+          "headCrop": [
+            56,
+            28,
+            29,
+            29
+          ]
+        },
+        "guard": {
+          "x": 896,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 68,
+          "contentW": 43,
+          "contentH": 68,
+          "headCrop": [
+            50,
+            25,
+            30,
+            30
+          ]
+        },
+        "hit": {
+          "x": 1024,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 69,
+          "contentW": 46,
+          "contentH": 69,
+          "headCrop": [
+            54,
+            24,
+            30,
+            30
+          ]
+        }
+      }
+    },
+    "sukuna": {
+      "sheet": "/sprites/sheets/sukuna.png",
+      "frames": {
+        "base": {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 70,
+          "contentW": 43,
+          "contentH": 70,
+          "headCrop": [
+            51,
+            23,
+            31,
+            31
+          ]
+        },
+        "t": {
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 70,
+          "contentW": 43,
+          "contentH": 69,
+          "headCrop": [
+            49,
+            24,
+            31,
+            31
+          ]
+        },
+        "atk": {
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 72,
+          "contentW": 44,
+          "contentH": 72,
+          "headCrop": [
+            48,
+            21,
+            32,
+            32
+          ]
+        },
+        "t_atk": {
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 73,
+          "contentW": 44,
+          "contentH": 73,
+          "headCrop": [
+            50,
+            20,
+            32,
+            32
+          ]
+        },
+        "run1": {
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 68,
+          "contentW": 67,
+          "contentH": 68,
+          "headCrop": [
+            53,
+            25,
+            30,
+            30
+          ]
+        },
+        "run2": {
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 66,
+          "contentW": 48,
+          "contentH": 66,
+          "headCrop": [
+            49,
+            27,
+            29,
+            29
+          ]
+        },
+        "dash": {
+          "x": 768,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 65,
+          "contentW": 63,
+          "contentH": 65,
+          "headCrop": [
+            54,
+            28,
+            29,
+            29
+          ]
+        },
+        "guard": {
+          "x": 896,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 68,
+          "contentW": 41,
+          "contentH": 68,
+          "headCrop": [
+            50,
+            25,
+            30,
+            30
+          ]
+        },
+        "hit": {
+          "x": 1024,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 69,
+          "contentW": 43,
+          "contentH": 69,
+          "headCrop": [
+            53,
+            24,
+            30,
+            30
+          ]
+        }
+      }
+    },
+    "saitama": {
+      "sheet": "/sprites/sheets/saitama.png",
+      "frames": {
+        "base": {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 69,
+          "contentW": 57,
+          "contentH": 69,
+          "headCrop": [
+            51,
+            24,
+            30,
+            30
+          ]
+        },
+        "t": {
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 70,
+          "contentW": 58,
+          "contentH": 70,
+          "headCrop": [
+            50,
+            23,
+            31,
+            31
+          ]
+        },
+        "atk": {
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 67,
+          "contentW": 62,
+          "contentH": 67,
+          "headCrop": [
+            53,
+            26,
+            29,
+            29
+          ]
+        },
+        "t_atk": {
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 68,
+          "contentW": 77,
+          "contentH": 68,
+          "headCrop": [
+            49,
+            25,
+            30,
+            30
+          ]
+        },
+        "run1": {
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 69,
+          "contentW": 69,
+          "contentH": 69,
+          "headCrop": [
+            50,
+            24,
+            30,
+            30
+          ]
+        },
+        "run2": {
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 66,
+          "contentW": 52,
+          "contentH": 66,
+          "headCrop": [
+            48,
+            27,
+            29,
+            29
+          ]
+        },
+        "dash": {
+          "x": 768,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 63,
+          "contentW": 89,
+          "contentH": 63,
+          "headCrop": [
+            50,
+            30,
+            28,
+            28
+          ]
+        },
+        "guard": {
+          "x": 896,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 69,
+          "contentW": 57,
+          "contentH": 69,
+          "headCrop": [
+            50,
+            24,
+            30,
+            30
+          ]
+        },
+        "hit": {
+          "x": 1024,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 69,
+          "contentW": 57,
+          "contentH": 69,
+          "headCrop": [
+            51,
+            24,
+            30,
+            30
+          ]
+        }
+      }
+    },
+    "tanjiro": {
+      "sheet": "/sprites/sheets/tanjiro.png",
+      "frames": {
+        "base": {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 72,
+          "contentW": 61,
+          "contentH": 72,
+          "headCrop": [
+            48,
+            22,
+            33,
+            33
+          ]
+        },
+        "t": {
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 74,
+          "contentW": 64,
+          "contentH": 74,
+          "headCrop": [
+            45,
+            20,
+            34,
+            34
+          ]
+        },
+        "atk": {
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 70,
+          "contentW": 60,
+          "contentH": 70,
+          "headCrop": [
+            48,
+            24,
+            32,
+            32
+          ]
+        },
+        "t_atk": {
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 72,
+          "contentW": 62,
+          "contentH": 72,
+          "headCrop": [
+            50,
+            22,
+            33,
+            33
+          ]
+        },
+        "run1": {
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 70,
+          "contentW": 60,
+          "contentH": 70,
+          "headCrop": [
+            49,
+            24,
+            32,
+            32
+          ]
+        },
+        "hit": {
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 70,
+          "contentW": 61,
+          "contentH": 70,
+          "headCrop": [
+            50,
+            24,
+            32,
+            32
+          ]
+        }
+      }
+    },
+    "levi": {
+      "sheet": "/sprites/sheets/levi.png",
+      "frames": {
+        "base": {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 74,
+          "contentW": 48,
+          "contentH": 73,
+          "headCrop": [
+            46,
+            24,
+            36,
+            36
+          ]
+        },
+        "t": {
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 75,
+          "contentW": 48,
+          "contentH": 75,
+          "headCrop": [
+            46,
+            22,
+            36,
+            36
+          ]
+        },
+        "atk": {
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 73,
+          "contentW": 48,
+          "contentH": 73,
+          "headCrop": [
+            49,
+            24,
+            35,
+            35
+          ]
+        },
+        "t_atk": {
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 70,
+          "contentW": 75,
+          "contentH": 70,
+          "headCrop": [
+            47,
+            27,
+            34,
+            34
+          ]
+        },
+        "run1": {
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 72,
+          "contentW": 50,
+          "contentH": 72,
+          "headCrop": [
+            48,
+            25,
+            35,
+            35
+          ]
+        },
+        "dash": {
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 68,
+          "contentW": 54,
+          "contentH": 68,
+          "headCrop": [
+            48,
+            29,
+            33,
+            33
+          ]
+        },
+        "guard": {
+          "x": 768,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 73,
+          "contentW": 51,
+          "contentH": 73,
+          "headCrop": [
+            48,
+            24,
+            35,
+            35
+          ]
+        },
+        "hit": {
+          "x": 896,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 73,
+          "contentW": 51,
+          "contentH": 73,
+          "headCrop": [
+            47,
+            24,
+            35,
+            35
+          ]
+        }
+      }
+    },
+    "zoro": {
+      "sheet": "/sprites/sheets/zoro.png",
+      "frames": {
+        "base": {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 75,
+          "contentW": 55,
+          "contentH": 75,
+          "headCrop": [
+            46,
+            20,
+            34,
+            34
+          ]
+        },
+        "t": {
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 77,
+          "contentW": 57,
+          "contentH": 77,
+          "headCrop": [
+            49,
+            18,
+            35,
+            35
+          ]
+        },
+        "atk": {
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 77,
+          "contentW": 57,
+          "contentH": 77,
+          "headCrop": [
+            46,
+            18,
+            35,
+            35
+          ]
+        },
+        "t_atk": {
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 77,
+          "contentW": 57,
+          "contentH": 77,
+          "headCrop": [
+            47,
+            18,
+            35,
+            35
+          ]
+        },
+        "run1": {
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 72,
+          "contentW": 80,
+          "contentH": 72,
+          "headCrop": [
+            52,
+            22,
+            33,
+            33
+          ]
+        },
+        "run2": {
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 73,
+          "contentW": 64,
+          "contentH": 73,
+          "headCrop": [
+            49,
+            21,
+            34,
+            34
+          ]
+        },
+        "guard": {
+          "x": 768,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 74,
+          "contentW": 55,
+          "contentH": 74,
+          "headCrop": [
+            47,
+            20,
+            34,
+            34
+          ]
+        },
+        "hit": {
+          "x": 896,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 74,
+          "contentW": 55,
+          "contentH": 74,
+          "headCrop": [
+            48,
+            20,
+            34,
+            34
+          ]
+        }
+      }
+    },
+    "vegeta": {
+      "sheet": "/sprites/sheets/vegeta.png",
+      "frames": {
+        "base": {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 72,
+          "contentW": 41,
+          "contentH": 71,
+          "headCrop": [
+            51,
+            21,
+            32,
+            32
+          ]
+        },
+        "t": {
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 73,
+          "contentW": 41,
+          "contentH": 73,
+          "headCrop": [
+            51,
+            20,
+            32,
+            32
+          ]
+        },
+        "atk": {
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 71,
+          "contentW": 40,
+          "contentH": 71,
+          "headCrop": [
+            51,
+            22,
+            31,
+            31
+          ]
+        },
+        "t_atk": {
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 73,
+          "contentW": 41,
+          "contentH": 73,
+          "headCrop": [
+            50,
+            20,
+            32,
+            32
+          ]
+        },
+        "beam": {
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 70,
+          "contentW": 40,
+          "contentH": 70,
+          "headCrop": [
+            50,
+            23,
+            31,
+            31
+          ]
+        },
+        "t_beam": {
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 73,
+          "contentW": 41,
+          "contentH": 73,
+          "headCrop": [
+            49,
+            20,
+            32,
+            32
+          ]
+        },
+        "run1": {
+          "x": 768,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 71,
+          "contentW": 40,
+          "contentH": 71,
+          "headCrop": [
+            49,
+            22,
+            31,
+            31
+          ]
+        },
+        "run2": {
+          "x": 896,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 71,
+          "contentW": 40,
+          "contentH": 71,
+          "headCrop": [
+            51,
+            22,
+            31,
+            31
+          ]
+        },
+        "guard": {
+          "x": 1024,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 70,
+          "contentW": 40,
+          "contentH": 70,
+          "headCrop": [
+            49,
+            23,
+            31,
+            31
+          ]
+        },
+        "hit": {
+          "x": 1152,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 71,
+          "contentW": 40,
+          "contentH": 71,
+          "headCrop": [
+            50,
+            22,
+            31,
+            31
+          ]
+        }
+      }
+    },
+    "sasuke": {
+      "sheet": "/sprites/sheets/sasuke.png",
+      "frames": {
+        "base": {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 72,
+          "contentW": 56,
+          "contentH": 71,
+          "headCrop": [
+            51,
+            23,
+            32,
+            32
+          ]
+        },
+        "t": {
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 74,
+          "contentW": 58,
+          "contentH": 74,
+          "headCrop": [
+            50,
+            20,
+            33,
+            33
+          ]
+        },
+        "atk": {
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 71,
+          "contentW": 55,
+          "contentH": 71,
+          "headCrop": [
+            51,
+            23,
+            32,
+            32
+          ]
+        },
+        "t_atk": {
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 68,
+          "contentW": 91,
+          "contentH": 68,
+          "headCrop": [
+            58,
+            26,
+            31,
+            31
+          ]
+        },
+        "run1": {
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 70,
+          "contentW": 56,
+          "contentH": 70,
+          "headCrop": [
+            53,
+            24,
+            32,
+            32
+          ]
+        },
+        "run2": {
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 69,
+          "contentW": 54,
+          "contentH": 69,
+          "headCrop": [
+            53,
+            25,
+            31,
+            31
+          ]
+        },
+        "hit": {
+          "x": 768,
+          "y": 0,
+          "w": 128,
+          "h": 96,
+          "worldHeight": 71,
+          "contentW": 55,
+          "contentH": 71,
+          "headCrop": [
+            45,
+            23,
+            32,
+            32
+          ]
+        }
+      }
+    }
+  }
+}

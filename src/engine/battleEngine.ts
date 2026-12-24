@@ -19,6 +19,18 @@ import {
   getHdRunSprite,
   getHdSprite,
 } from './hdSprites';
+import {
+  drawPixelAuraFlames,
+  drawPixelDustPuff,
+  drawPixelEnergyOrb,
+  drawPixelLightning,
+  drawPixelLine,
+  drawPixelSlashArc,
+  drawPixelStarBurst,
+  fillPixelCircle,
+  fillPixelEllipse,
+  strokePixelEllipse,
+} from './pixelVfx';
 import type {
   ArenaId,
   BannerState,
@@ -3306,17 +3318,21 @@ export class BattleEngine {
     this.arenaRenderer.drawPlatform(bctx, arena, this.elapsed, dTint);
     this.arenaRenderer.drawShrinkRing(bctx, this.ringShrink, this.elapsed);
 
-    // Perspective ground shockwave ellipses!
+    // Perspective pixel-snapped ground shockwave rings!
     for (const s of this.shockwaves) {
       const p = project(s.x, s.y, 0);
       const a = s.life / s.maxLife;
       bctx.save();
       bctx.globalAlpha = a;
-      bctx.strokeStyle = s.color;
-      bctx.lineWidth = Math.max(1, 3.5 * a);
-      bctx.beginPath();
-      bctx.ellipse(p.sx, p.groundY, s.radius * p.scale, s.radius * 0.36 * p.scale, 0, 0, Math.PI * 2);
-      bctx.stroke();
+      strokePixelEllipse(
+        bctx,
+        p.sx,
+        p.groundY,
+        s.radius * p.scale,
+        Math.max(2, s.radius * 0.36 * p.scale),
+        Math.max(1, Math.round(3 * a)),
+        s.color
+      );
       bctx.restore();
     }
 
@@ -3327,70 +3343,68 @@ export class BattleEngine {
       if (!f.alive || !f.transformed) continue;
       const gp = project(f.x, f.y, 0);
       const auraCol = f.def.transform.paletteOverride.aura ?? f.def.palette.aura;
-      bctx.globalAlpha = 0.24;
-      bctx.fillStyle = auraCol;
-      bctx.beginPath();
-      bctx.ellipse(gp.sx, gp.groundY, 34 * gp.scale, 12 * gp.scale, 0, 0, Math.PI * 2);
-      bctx.fill();
+      bctx.globalAlpha = 0.22;
+      fillPixelEllipse(bctx, gp.sx, gp.groundY, 32 * gp.scale, 11 * gp.scale, auraCol);
     }
     for (const b of this.beams) {
       const start = project(b.x, b.y, 0);
       const end = project(b.x + b.dir * b.length, b.y, 0);
       const minX = Math.min(start.sx, end.sx);
-      bctx.globalAlpha = 0.22;
+      bctx.globalAlpha = 0.2;
       bctx.fillStyle = b.color;
-      bctx.fillRect(Math.round(minX), Math.round(start.groundY - 12), Math.round(Math.abs(end.sx - start.sx)), 24);
+      bctx.fillRect(Math.round(minX), Math.round(start.groundY - 11), Math.round(Math.abs(end.sx - start.sx)), 22);
     }
     bctx.restore();
 
     // Y-depth-sorted render queue!
     const drawList: Array<{ y: number; draw: () => void }> = [];
 
-    // Persistent Ground Impact Cracks & Scorch Craters (escalating warzone by Act 3!)
+    // Persistent Ground Impact Cracks & Scorch Craters (crisp pixel craters + jagged crack lines!)
     if (this.groundCracks.length > 0) {
       bctx.save();
       for (const c of this.groundCracks) {
         const cp = project(c.x, c.y, 0);
-        const rx = c.r * cp.scale;
-        const ry = rx * 0.34;
+        const rx = Math.max(4, Math.round(c.r * cp.scale));
+        const ry = Math.max(2, Math.round(rx * 0.34));
         if (c.scorch) {
-          bctx.fillStyle = c.scorch;
           bctx.globalAlpha = 0.14;
-          bctx.beginPath();
-          bctx.ellipse(cp.sx, cp.groundY, rx * 0.9, ry * 0.9, 0, 0, Math.PI * 2);
-          bctx.fill();
+          fillPixelEllipse(bctx, cp.sx, cp.groundY, rx * 0.9, ry * 0.9, c.scorch);
         }
-        bctx.fillStyle = 'rgba(0,0,0,0.42)';
-        bctx.globalAlpha = 0.72;
-        bctx.beginPath();
-        bctx.ellipse(cp.sx, cp.groundY, rx * 0.42, ry * 0.42, 0, 0, Math.PI * 2);
-        bctx.fill();
-        bctx.strokeStyle = 'rgba(15,10,24,0.85)';
-        bctx.lineWidth = Math.max(1, 1.5 * cp.scale);
+        bctx.globalAlpha = 0.68;
+        fillPixelEllipse(bctx, cp.sx, cp.groundY, rx * 0.42, ry * 0.42, 'rgba(0,0,0,0.46)');
+        bctx.globalAlpha = 0.85;
+        bctx.fillStyle = 'rgba(15,10,24,0.88)';
         for (let k = 0; k < 7; k++) {
           const ang = c.seed + (k / 7) * Math.PI * 2;
           const len = rx * (0.65 + (k % 2) * 0.38);
-          bctx.beginPath();
-          bctx.moveTo(cp.sx + Math.cos(ang) * rx * 0.16, cp.groundY + Math.sin(ang) * ry * 0.16);
-          bctx.lineTo(cp.sx + Math.cos(ang + 0.12) * len * 0.56, cp.groundY + Math.sin(ang + 0.12) * len * 0.22);
-          bctx.lineTo(cp.sx + Math.cos(ang - 0.08) * len, cp.groundY + Math.sin(ang - 0.08) * len * 0.35);
-          bctx.stroke();
+          const x0 = cp.sx + Math.cos(ang) * rx * 0.16;
+          const y0 = cp.groundY + Math.sin(ang) * ry * 0.16;
+          const x1 = cp.sx + Math.cos(ang + 0.12) * len * 0.56;
+          const y1 = cp.groundY + Math.sin(ang + 0.12) * len * 0.22;
+          const x2 = cp.sx + Math.cos(ang - 0.08) * len;
+          const y2 = cp.groundY + Math.sin(ang - 0.08) * len * 0.35;
+          drawPixelLine(bctx, x0, y0, x1, y1, 1);
+          drawPixelLine(bctx, x1, y1, x2, y2, 1);
         }
       }
       bctx.restore();
     }
 
-    // Ground shadows
+    // Ground shadows (crisp stepped pixel ovals!)
     for (const f of this.fighters) {
       drawList.push({
         y: f.y - 100,
         draw: () => {
           const p = project(f.x, f.y, 0);
           const shrink = Math.max(0.35, 1 - f.z / 210);
-          bctx.fillStyle = `rgba(0,0,0,${f.alive ? 0.44 * shrink : 0.25})`;
-          bctx.beginPath();
-          bctx.ellipse(p.sx, p.groundY, 16 * p.scale * shrink, 5.5 * p.scale * shrink, 0, 0, Math.PI * 2);
-          bctx.fill();
+          fillPixelEllipse(
+            bctx,
+            p.sx,
+            p.groundY,
+            16 * p.scale * shrink,
+            5.5 * p.scale * shrink,
+            `rgba(0,0,0,${f.alive ? 0.44 * shrink : 0.25})`
+          );
         },
       });
     }
@@ -3412,14 +3426,14 @@ export class BattleEngine {
             (img.pose === 'charge' ? getHdBeamSprite(img.id, img.transformed) : null) ??
             getHdSprite(img.id, img.transformed);
           if (!hd) return;
-          const dh = hd.worldHeight * p.scale;
-          const dw = (hd.w / hd.h) * dh;
+          const dw = hd.w * p.scale;
+          const dh = hd.h * p.scale;
           bctx.save();
           bctx.globalAlpha = (img.life / img.maxLife) * 0.44;
           bctx.translate(Math.round(p.sx), Math.round(p.sy));
           bctx.scale(img.facing, 1);
           if (img.pose === 'air_dash') bctx.rotate(0.14);
-          bctx.drawImage(hd.flashWhite, -dw / 2, -dh, dw, dh);
+          bctx.drawImage(hd.flashWhite, -hd.anchorX * p.scale, -hd.anchorY * p.scale, dw, dh);
           bctx.restore();
         },
       });
@@ -3439,20 +3453,21 @@ export class BattleEngine {
             (c.pose === 'attack2' || c.pose === 'special' ? getHdAttackSprite('naruto', c.transformed) : null) ??
             getHdSprite('naruto', c.transformed);
           if (!hd) return;
-          const dh = hd.worldHeight * p.scale * 0.96;
-          const dw = (hd.w / hd.h) * dh;
+          const cs = p.scale * 0.96;
+          const dw = hd.w * cs;
+          const dh = hd.h * cs;
           bctx.save();
           bctx.globalAlpha = Math.min(0.95, c.life * 3);
           bctx.translate(Math.round(p.sx), Math.round(p.sy));
           bctx.scale(c.facing, 1);
           if (c.pose === 'air_dash' && !getHdDashSprite('naruto', c.transformed)) bctx.rotate(0.22);
-          bctx.drawImage(hd.img, -dw / 2, -dh, dw, dh);
+          bctx.drawImage(hd.img, -hd.anchorX * cs, -hd.anchorY * cs, dw, dh);
           bctx.restore();
         },
       });
     }
 
-    // Power orbs
+    // Power orbs (crisp pixel energy spheres!)
     for (const orb of this.powerOrbs) {
       drawList.push({
         y: orb.y,
@@ -3461,15 +3476,10 @@ export class BattleEngine {
           const p = project(orb.x, orb.y, z);
           bctx.save();
           bctx.globalCompositeOperation = 'lighter';
-          bctx.fillStyle = 'rgba(74,222,128,0.45)';
-          bctx.beginPath();
-          bctx.arc(p.sx, p.sy, 14, 0, Math.PI * 2);
-          bctx.fill();
+          bctx.globalAlpha = 0.42;
+          fillPixelCircle(bctx, p.sx, p.sy, 12, '#4ade80');
           bctx.restore();
-          bctx.fillStyle = '#4ade80';
-          bctx.fillRect(Math.round(p.sx - 7), Math.round(p.sy - 7), 14, 14);
-          bctx.fillStyle = '#fef08a';
-          bctx.fillRect(Math.round(p.sx - 3), Math.round(p.sy - 3), 6, 6);
+          drawPixelEnergyOrb(bctx, p.sx, p.sy, 7, '#22c55e', '#fef08a', this.elapsed, true);
         },
       });
     }
@@ -3518,12 +3528,10 @@ export class BattleEngine {
             bctx.fillRect(Math.round(ground.sx - 6), -80, 12, Math.round(ground.groundY + 86));
             bctx.restore();
           } else {
-            bctx.strokeStyle = 'rgba(251,146,60,0.75)';
-            bctx.lineWidth = 2;
-            bctx.beginPath();
-            bctx.ellipse(ground.sx, ground.groundY, 22, 8, 0, 0, Math.PI * 2);
-            bctx.stroke();
+            strokePixelEllipse(bctx, ground.sx, ground.groundY, 22, 8, 2, 'rgba(251,146,60,0.82)');
             const mp = project(h.x, h.y, h.z);
+            bctx.fillStyle = '#09090b';
+            bctx.fillRect(Math.round(mp.sx - 11), Math.round(mp.sy - 11), 22, 22);
             bctx.fillStyle = '#7c2d12';
             bctx.fillRect(Math.round(mp.sx - 10), Math.round(mp.sy - 10), 20, 20);
             bctx.fillStyle = h.color;
@@ -3538,7 +3546,7 @@ export class BattleEngine {
     drawList.sort((a, b) => a.y - b.y);
     for (const item of drawList) item.draw();
 
-    // Stretching Luffy Gum-Gum rubber arms!
+    // Stretching Luffy Gum-Gum rubber arms (crisp pixel-stepped limbs + giant fist!)
     for (const arm of this.elasticArms) {
       const p0 = project(arm.x0, arm.y0, arm.z0);
       const t = arm.life / arm.maxLife;
@@ -3547,133 +3555,128 @@ export class BattleEngine {
       const tipZ = arm.z0 + (arm.tz - arm.z0) * ext;
       const p1 = project(tipX, arm.ty, tipZ);
       bctx.save();
-      bctx.strokeStyle = '#09090b';
-      bctx.lineWidth = 9;
-      bctx.beginPath();
-      bctx.moveTo(p0.sx, p0.sy);
-      bctx.lineTo(p1.sx, p1.sy);
-      bctx.stroke();
-      bctx.strokeStyle = arm.flaming ? '#f97316' : '#f0bc90';
-      bctx.lineWidth = 6;
-      bctx.stroke();
-      // Haki or normal giant fist!
-      bctx.fillStyle = arm.flaming ? '#f97316' : arm.haki ? '#1e1b2e' : '#f0bc90';
-      bctx.beginPath();
-      bctx.arc(p1.sx, p1.sy, arm.flaming ? 12 : 9, 0, Math.PI * 2);
-      bctx.fill();
+      drawPixelLine(bctx, p0.sx, p0.sy, p1.sx, p1.sy, 8, '#09090b');
+      drawPixelLine(bctx, p0.sx, p0.sy, p1.sx, p1.sy, 5, arm.flaming ? '#f97316' : '#f0bc90');
+      fillPixelCircle(bctx, p1.sx, p1.sy, arm.flaming ? 13 : 10, '#09090b');
+      fillPixelCircle(bctx, p1.sx, p1.sy, arm.flaming ? 11 : 8, arm.flaming ? '#f97316' : arm.haki ? '#1e1b2e' : '#f0bc90');
       if (arm.flaming) {
-        bctx.fillStyle = '#fef08a';
-        bctx.beginPath();
-        bctx.arc(p1.sx, p1.sy, 6, 0, Math.PI * 2);
-        bctx.fill();
+        fillPixelCircle(bctx, p1.sx, p1.sy, 6, '#fef08a');
       }
       bctx.restore();
     }
 
-    // Colossal Gear 5 Bajrang Gun descending fist!
+    // Colossal Gear 5 Bajrang Gun descending fist (crisp pixel-stepped fist!)
     for (const gf of this.giantFists) {
       const gp = project(gf.x, gf.y, 0);
       const fp = project(gf.x, gf.y, gf.z);
       bctx.save();
-      bctx.fillStyle = 'rgba(0,0,0,0.48)';
-      bctx.beginPath();
-      bctx.ellipse(gp.sx, gp.groundY, 54, 18, 0, 0, Math.PI * 2);
-      bctx.fill();
+      fillPixelEllipse(bctx, gp.sx, gp.groundY, 54, 18, 'rgba(0,0,0,0.48)');
+      fillPixelCircle(bctx, fp.sx, fp.sy - 26, 48, '#09090b');
+      fillPixelCircle(bctx, fp.sx, fp.sy - 26, 42, '#f8fafc');
       bctx.fillStyle = '#09090b';
-      bctx.beginPath();
-      bctx.arc(fp.sx, fp.sy - 26, 48, 0, Math.PI * 2);
-      bctx.fill();
-      bctx.fillStyle = '#f8fafc';
-      bctx.beginPath();
-      bctx.arc(fp.sx, fp.sy - 26, 42, 0, Math.PI * 2);
-      bctx.fill();
+      bctx.fillRect(Math.round(fp.sx - 29), Math.round(fp.sy - 15), 58, 14);
       bctx.fillStyle = '#ef4444';
-      bctx.fillRect(fp.sx - 28, fp.sy - 14, 56, 12);
+      bctx.fillRect(Math.round(fp.sx - 28), Math.round(fp.sy - 14), 56, 12);
       bctx.restore();
     }
 
-    // Gojo Lapse: Blue gravity vortex spheres!
+    // Gojo Lapse: Blue gravity vortex spheres (pixel-art swirling orb!)
     for (const v of this.vortexes) {
       const p = project(v.x, v.y, v.z);
+      const r = 21 + Math.round(Math.sin(this.elapsed * 32) * 3);
       bctx.save();
       bctx.globalCompositeOperation = 'lighter';
-      bctx.fillStyle = '#1d4ed8';
-      bctx.beginPath();
-      bctx.arc(p.sx, p.sy, 22 + Math.sin(this.elapsed * 32) * 3, 0, Math.PI * 2);
-      bctx.fill();
-      bctx.fillStyle = '#67e8f9';
-      bctx.beginPath();
-      bctx.arc(p.sx, p.sy, 11, 0, Math.PI * 2);
-      bctx.fill();
+      strokePixelEllipse(bctx, p.sx, p.sy, r + 5, r + 5, 2, '#38bdf8');
+      drawPixelEnergyOrb(bctx, p.sx, p.sy, r, '#1d4ed8', '#67e8f9', this.elapsed, true);
       bctx.restore();
     }
 
-    // Tanjiro flowing Water / Sun Dragon ribbons!
+    // Tanjiro flowing Water / Sun Dragon pixel ribbons!
     for (const r of this.ribbons) {
       const p = project(r.x, r.y, r.z);
       const a = r.life / r.maxLife;
       bctx.save();
       bctx.globalAlpha = a;
-      bctx.strokeStyle = r.color;
-      bctx.lineWidth = 10 * a;
-      bctx.beginPath();
-      for (let s = 0; s <= 12; s++) {
+      const thickOuter = Math.max(2, Math.round(9 * a));
+      const thickCore = Math.max(1, Math.round(4 * a));
+      let prevX = p.sx;
+      let prevY = p.sy + Math.sin(this.elapsed * 18 + r.phase) * 14;
+      for (let s = 1; s <= 12; s++) {
         const px = p.sx - r.facing * s * 8;
         const py = p.sy + Math.sin(s * 0.7 + this.elapsed * 18 + r.phase) * 14;
-        if (s === 0) bctx.moveTo(px, py);
-        else bctx.lineTo(px, py);
+        drawPixelLine(bctx, prevX, prevY, px, py, thickOuter, r.color);
+        drawPixelLine(bctx, prevX, prevY, px, py, thickCore, r.core);
+        prevX = px;
+        prevY = py;
       }
-      bctx.stroke();
-      bctx.strokeStyle = r.core;
-      bctx.lineWidth = 4 * a;
-      bctx.stroke();
       bctx.restore();
     }
 
-    // Sukuna / Zoro delayed slash cut lines!
+    // Sukuna / Zoro delayed slash cut lines (crisp Bresenham diagonal slashes!)
     for (const c of this.delayedCuts) {
       const p = project(c.x, c.y, c.z);
-      bctx.save();
-      bctx.translate(p.sx, p.sy);
-      bctx.rotate(c.angle);
-      bctx.fillStyle = c.detonated ? c.color : 'rgba(255,255,255,0.45)';
-      const thick = c.detonated ? 5 : 1.5;
-      bctx.fillRect(-c.length / 2, -thick / 2, c.length, thick);
-      bctx.restore();
+      const dx = Math.cos(c.angle) * (c.length / 2);
+      const dy = Math.sin(c.angle) * (c.length / 2);
+      drawPixelLine(
+        bctx,
+        p.sx - dx,
+        p.sy - dy,
+        p.sx + dx,
+        p.sy + dy,
+        c.detonated ? 4 : 1,
+        c.detonated ? c.color : 'rgba(255,255,255,0.58)'
+      );
+      if (c.detonated) {
+        drawPixelLine(bctx, p.sx - dx, p.sy - dy, p.sx + dx, p.sy + dy, 1, '#ffffff');
+      }
     }
 
-    // Additive-glow Energy Beams!
+    // Additive-glow Pixel Energy Beams!
     for (const b of this.beams) this.drawBeam(bctx, b);
 
-    // Slash arcs
+    // Tapered pixel-art crescent slash waves!
     for (const s of this.slashEffects) {
       const p = project(s.x, s.y, s.z);
       const t = s.life / s.maxLife;
       bctx.save();
-      bctx.translate(p.sx, p.sy);
-      bctx.scale(s.facing, 1);
-      bctx.rotate(s.angle);
       bctx.globalAlpha = t;
-      bctx.strokeStyle = s.color;
-      bctx.lineWidth = Math.max(1, 7 * t);
-      bctx.beginPath();
-      bctx.arc(0, 0, s.radius * (1.25 - t * 0.25), -Math.PI * 0.45, Math.PI * 0.45);
-      bctx.stroke();
-      bctx.strokeStyle = s.secondary;
-      bctx.lineWidth = Math.max(1, 2.5 * t);
-      bctx.stroke();
+      drawPixelSlashArc(
+        bctx,
+        p.sx,
+        p.sy,
+        s.radius * (1.25 - t * 0.25),
+        s.angle - Math.PI * 0.45,
+        s.angle + Math.PI * 0.45,
+        Math.max(2, 7 * t),
+        s.color,
+        s.secondary,
+        s.facing
+      );
       bctx.restore();
     }
 
-    // Particles (with additive glow!)
+    // Crisp pixel particles + anime 4-point star impact sparks!
     for (const pt of this.particles) {
       const p = project(pt.x, pt.y, pt.z);
+      const lifeT = Math.max(0, Math.min(1, pt.life / pt.maxLife));
       bctx.save();
       if (pt.glow) bctx.globalCompositeOperation = 'lighter';
-      bctx.globalAlpha = Math.max(0, Math.min(1, pt.life / pt.maxLife));
-      bctx.fillStyle = pt.color;
+      bctx.globalAlpha = lifeT;
       const sz = Math.max(1, Math.round(pt.size * p.scale));
-      bctx.fillRect(Math.round(p.sx - sz / 2), Math.round(p.sy - sz / 2), sz, sz);
+      if (pt.glow && sz >= 4 && lifeT > 0.35) {
+        drawPixelStarBurst(bctx, p.sx, p.sy, sz * 1.9, '#ffffff', pt.color, lifeT > 0.72);
+      } else if (pt.glow && sz >= 3) {
+        bctx.fillStyle = pt.color;
+        const ix = Math.round(p.sx);
+        const iy = Math.round(p.sy);
+        bctx.fillRect(ix - sz, iy, sz * 2 + 1, 1);
+        bctx.fillRect(ix, iy - sz, 1, sz * 2 + 1);
+        bctx.fillStyle = '#ffffff';
+        bctx.fillRect(ix, iy, 1, 1);
+      } else {
+        bctx.fillStyle = pt.color;
+        bctx.fillRect(Math.round(p.sx - sz / 2), Math.round(p.sy - sz / 2), sz, sz);
+      }
       bctx.restore();
     }
 
@@ -3698,42 +3701,36 @@ export class BattleEngine {
     this.arenaRenderer.drawWeatherForeground(bctx, arena);
     this.arenaRenderer.drawForegroundFraming(bctx, arena, this.camX, this.elapsed);
 
-    // 4. Radial Anime Speed Lines!
+    // 4. Radial Anime Speed Lines (crisp pixel-snapped lines!)
     if (this.speedLineTimer > 0) {
       bctx.save();
       bctx.globalAlpha = Math.min(0.45, this.speedLineTimer * 0.6);
-      bctx.strokeStyle = '#ffffff';
-      bctx.lineWidth = 1.5;
-      for (let i = 0; i < 24; i++) {
-        const ang = (i / 24) * Math.PI * 2 + this.elapsed * 10;
-        const r0 = 148 + (i % 3) * 24;
-        bctx.beginPath();
-        bctx.moveTo(VIRTUAL_W / 2 + Math.cos(ang) * r0, VIRTUAL_H / 2 + Math.sin(ang) * (r0 * 0.6));
-        bctx.lineTo(VIRTUAL_W / 2 + Math.cos(ang) * 420, VIRTUAL_H / 2 + Math.sin(ang) * 260);
-        bctx.stroke();
+      bctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 20; i++) {
+        const ang = (i / 20) * Math.PI * 2 + this.elapsed * 10;
+        const r0 = 152 + (i % 3) * 22;
+        drawPixelLine(
+          bctx,
+          VIRTUAL_W / 2 + Math.cos(ang) * r0,
+          VIRTUAL_H / 2 + Math.sin(ang) * (r0 * 0.6),
+          VIRTUAL_W / 2 + Math.cos(ang) * 410,
+          VIRTUAL_H / 2 + Math.sin(ang) * 255,
+          1
+        );
       }
       bctx.restore();
     }
 
-    // 5. High-Speed Vanish Flurry Clash Sphere!
+    // 5. High-Speed Vanish Flurry Clash Sphere (pixel-art star bursts & ring!)
     if (this.flurryClash) {
       const fp = project(this.flurryClash.x, this.flurryClash.y, 24);
-      const r = 24 + Math.sin(this.elapsed * 55) * 6;
+      const r = 24 + Math.round(Math.sin(this.elapsed * 55) * 5);
       bctx.save();
       bctx.globalCompositeOperation = 'lighter';
-      bctx.strokeStyle = '#fef08a';
-      bctx.lineWidth = 3;
-      bctx.globalAlpha = 0.85;
-      for (let i = 0; i < 6; i++) {
-        const a0 = this.elapsed * 22 + i * 1.04;
-        bctx.beginPath();
-        bctx.arc(fp.sx, fp.sy, r + (i % 2) * 8, a0, a0 + 0.9);
-        bctx.stroke();
-      }
-      bctx.fillStyle = 'rgba(255,255,255,0.45)';
-      bctx.beginPath();
-      bctx.arc(fp.sx, fp.sy, r * 0.55, 0, Math.PI * 2);
-      bctx.fill();
+      strokePixelEllipse(bctx, fp.sx, fp.sy, r, r, 2, '#fef08a');
+      strokePixelEllipse(bctx, fp.sx, fp.sy, r + 6, r + 6, 1, '#38bdf8');
+      drawPixelStarBurst(bctx, fp.sx, fp.sy, r * 0.9, '#ffffff', '#fef08a', true);
+      fillPixelCircle(bctx, fp.sx, fp.sy, Math.round(r * 0.45), 'rgba(255,255,255,0.48)');
       bctx.restore();
     }
 
@@ -3775,10 +3772,18 @@ export class BattleEngine {
         bctx.globalAlpha = 1;
 
         if (art) {
-          const targetH = bandH * 1.95;
-          const targetW = (art.w / art.h) * targetH;
+          const [cx, cy, cw, ch] = art.headCrop;
+          const targetH = bandH * 1.45;
+          const targetW = (cw / Math.max(1, ch)) * targetH;
           const sx = 120 + (1 - slideIn) * -120;
-          bctx.drawImage(art.img, Math.round(sx - targetW / 2), Math.round(bandY - 16), Math.round(targetW), Math.round(targetH));
+          bctx.drawImage(
+            art.img,
+            cx, cy, cw, ch,
+            Math.round(sx - targetW / 2),
+            Math.round(bandY - bandH * 0.22),
+            Math.round(targetW),
+            Math.round(targetH)
+          );
         }
         bctx.font = 'bold 20px monospace';
         bctx.textAlign = 'left';
@@ -3843,74 +3848,52 @@ export class BattleEngine {
     const p = project(f.x, f.y, f.z);
     const flash = f.hitFlashTimer > 0;
 
-    // Levi taut ODM grapple cables!
+    // Levi taut ODM grapple cables (crisp pixel lines!)
     if (f.def.id === 'levi' && f.odmTimer > 0 && f.alive) {
       const anchor = project(f.odmAnchorX, -STAGE_HALF_Y, f.odmAnchorZ);
       ctx.save();
-      ctx.strokeStyle = 'rgba(226,232,240,0.85)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(p.sx, p.sy - 16);
-      ctx.lineTo(anchor.sx - 18, anchor.sy);
-      ctx.moveTo(p.sx, p.sy - 16);
-      ctx.lineTo(anchor.sx + 18, anchor.sy);
-      ctx.stroke();
+      drawPixelLine(ctx, p.sx, p.sy - 16, anchor.sx - 18, anchor.sy, 1, 'rgba(226,232,240,0.9)');
+      drawPixelLine(ctx, p.sx, p.sy - 16, anchor.sx + 18, anchor.sy, 1, 'rgba(226,232,240,0.9)');
       ctx.restore();
     }
 
-    // Transformed glowing aura + DBZ lightning flickers!
+    // Transformed glowing pixel-art flame aura + jagged DBZ lightning flickers!
     if (f.transformed && f.alive) {
       const auraCol = f.def.transform.paletteOverride.aura ?? f.def.palette.aura;
       const coreCol = f.def.transform.paletteOverride.auraCore ?? '#ffffff';
-      const pulse = Math.sin(this.elapsed * 26 + f.x) * 4;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.45;
-      ctx.fillStyle = auraCol;
-      ctx.beginPath();
-      ctx.ellipse(p.sx, p.sy - 20 * p.scale, (20 + pulse * 0.4) * p.scale, (30 + pulse) * p.scale, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = coreCol;
-      ctx.globalAlpha = 0.28;
-      ctx.beginPath();
-      ctx.ellipse(p.sx, p.sy - 20 * p.scale, 13 * p.scale, 22 * p.scale, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.globalAlpha = 0.44;
+      drawPixelAuraFlames(ctx, p.sx, p.sy, p.scale, auraCol, coreCol, this.elapsed + f.x * 0.05);
       if (f.def.id === 'goku' || f.def.id === 'vegeta' || f.def.id === 'sasuke') {
-        // Jagged electric lightning arcs snapping around aura!
-        ctx.strokeStyle = '#fef9c3';
-        ctx.globalAlpha = 0.88;
-        ctx.lineWidth = 1.5;
+        ctx.globalAlpha = 0.92;
+        const tick = Math.floor(this.elapsed * 20);
         for (let k = 0; k < 2; k++) {
-          const lx = p.sx + (Math.random() - 0.5) * 32;
-          const ly = p.sy - Math.random() * 44;
-          ctx.beginPath();
-          ctx.moveTo(lx, ly);
-          ctx.lineTo(lx + (Math.random() - 0.5) * 14, ly + 8);
-          ctx.lineTo(lx + (Math.random() - 0.5) * 10, ly + 18);
-          ctx.stroke();
+          const sx = p.sx + Math.sin(tick * 5.7 + k * 3.1) * 16 * p.scale;
+          const sy = p.sy - 6 * p.scale;
+          const ex = p.sx + Math.cos(tick * 4.3 + k * 2.4) * 19 * p.scale;
+          const ey = p.sy - 46 * p.scale;
+          drawPixelLightning(ctx, sx, sy, ex, ey, 4, 7, '#fef9c3', 1, tick + k * 13);
         }
       }
       ctx.restore();
     }
 
-    // Naruto towering glowing Kurama fox head silhouette when transformed!
+    // Naruto towering pixel-art Kurama fox head silhouette when transformed!
     if (f.def.id === 'naruto' && f.transformed && f.alive) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.28;
+      ctx.globalAlpha = 0.3;
+      fillPixelCircle(ctx, p.sx, p.sy - 36 * p.scale, 24 * p.scale, '#f97316');
+      // Stepped pixel fox ears
       ctx.fillStyle = '#f97316';
-      ctx.beginPath();
-      ctx.arc(p.sx, p.sy - 36 * p.scale, 26 * p.scale, 0, Math.PI * 2);
-      ctx.fill();
-      // Fox ears!
-      ctx.beginPath();
-      ctx.moveTo(p.sx - 18 * p.scale, p.sy - 46 * p.scale);
-      ctx.lineTo(p.sx - 28 * p.scale, p.sy - 74 * p.scale);
-      ctx.lineTo(p.sx - 6 * p.scale, p.sy - 56 * p.scale);
-      ctx.moveTo(p.sx + 18 * p.scale, p.sy - 46 * p.scale);
-      ctx.lineTo(p.sx + 28 * p.scale, p.sy - 74 * p.scale);
-      ctx.lineTo(p.sx + 6 * p.scale, p.sy - 56 * p.scale);
-      ctx.fill();
+      for (const side of [-1, 1]) {
+        const bx = Math.round(p.sx + side * 14 * p.scale);
+        const by = Math.round(p.sy - 54 * p.scale);
+        ctx.fillRect(bx - 6, by, 12, 8);
+        ctx.fillRect(bx + side * 2 - 4, by - 9, 8, 9);
+        ctx.fillRect(bx + side * 5 - 2, by - 16, 4, 7);
+      }
       ctx.fillStyle = '#fef08a';
       ctx.fillRect(Math.round(p.sx - 10 * p.scale), Math.round(p.sy - 40 * p.scale), 6, 3);
       ctx.fillRect(Math.round(p.sx + 4 * p.scale), Math.round(p.sy - 40 * p.scale), 6, 3);
@@ -3972,43 +3955,44 @@ export class BattleEngine {
 
     if (hd) {
       const active = actionSprite ?? hd;
-      const dh = active.worldHeight * p.scale;
-      const dw = (active.w / active.h) * dh;
+      const dw = active.w * p.scale;
+      const dh = active.h * p.scale;
+      const ax = active.anchorX * p.scale;
+      const ay = active.anchorY * p.scale;
 
-      // Ground dust plumes on running footfalls, dashes, jumps, and knockback skids!
+      // Ground pixel dust puffs on running footfalls, dashes, jumps, and knockback skids!
       if (f.alive && f.z <= 3 && (isRunning || isDashing || (isHit && Math.abs(f.vx) > 130))) {
         ctx.save();
-        ctx.fillStyle = isHit ? 'rgba(251, 191, 36, 0.65)' : 'rgba(241, 245, 249, 0.72)';
         const puffPhase = (runPhase * 0.65) % 1;
         const dir = isHit ? -Math.sign(f.vx || -f.facing) : f.facing;
         const px1 = p.sx - dir * (10 + puffPhase * 22) * p.scale;
         const py1 = p.sy - (2 + puffPhase * 10) * p.scale;
-        ctx.globalAlpha = 0.58 * (1 - puffPhase);
-        ctx.beginPath();
-        ctx.arc(px1, py1, (3.2 + puffPhase * 6) * p.scale, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(px1 - dir * 8 * p.scale, py1 - 2.5 * p.scale, (2.4 + puffPhase * 4.2) * p.scale, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = 0.64 * (1 - puffPhase);
+        drawPixelDustPuff(
+          ctx,
+          px1,
+          py1,
+          (3.2 + puffPhase * 5.2) * p.scale,
+          isHit ? '#fbbf24' : '#e2e8f0',
+          isHit ? '#fef08a' : '#ffffff'
+        );
         ctx.restore();
       }
 
-      // Shunpo / Soru horizontal wind-shear streaks during high-speed runs & blitz dashes!
+      // Shunpo / Soru crisp integer wind-shear streaks during high-speed runs & blitz dashes!
       if (f.alive && (isDashing || speedMag > 155)) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = f.transformed ? f.def.transform.paletteOverride.aura ?? '#ffffff' : '#e0f2fe';
+        ctx.fillStyle = f.transformed ? f.def.transform.paletteOverride.aura ?? '#ffffff' : '#e0f2fe';
         ctx.globalAlpha = isDashing ? 0.62 : 0.34;
-        ctx.lineWidth = (isDashing ? 2.2 : 1.4) * p.scale;
         const count = isDashing ? 5 : 3;
+        const th = isDashing ? 2 : 1;
+        const len = Math.round((isDashing ? 28 : 18) * p.scale);
         for (let k = 0; k < count; k++) {
           const drift = ((this.elapsed * 22 + k * 0.27) % 1) * 14 * p.scale;
-          const sx = p.sx - f.facing * (10 + k * 8) * p.scale - f.facing * drift;
-          const sy = p.sy - (10 + k * 11) * p.scale;
-          ctx.beginPath();
-          ctx.moveTo(sx, sy);
-          ctx.lineTo(sx - f.facing * (isDashing ? 30 : 18) * p.scale, sy);
-          ctx.stroke();
+          const sx = Math.round(p.sx - f.facing * (10 + k * 8) * p.scale - f.facing * drift);
+          const sy = Math.round(p.sy - (10 + k * 11) * p.scale);
+          ctx.fillRect(f.facing > 0 ? sx - len : sx, sy, len, th);
         }
         ctx.restore();
       }
@@ -4114,12 +4098,12 @@ export class BattleEngine {
           sy *= 0.94;
         }
       } else if (runSprite) {
-        // Grounded galloping bounce synced directly to stride phase!
+        // Grounded pixel-crisp galloping bounce synced directly to stride phase (zero rotation shimmer!)
         const bounce = Math.abs(strideSin);
-        oy = -bounce * 4.5 * p.scale;
-        rot = 0.04 + strideSin * 0.03;
-        sx *= 1.04 - bounce * 0.05;
-        sy *= 0.96 + bounce * 0.06;
+        oy = -Math.round(bounce * 4.5 * p.scale);
+        rot = 0;
+        sx *= 1.03 - bounce * 0.04;
+        sy *= 0.97 + bounce * 0.05;
       } else if (isRunning) {
         // Fighters awaiting run PNGs still bound cleanly with athletic forward sprint lean!
         const bounce = Math.abs(strideSin);
@@ -4130,20 +4114,20 @@ export class BattleEngine {
         sy *= 0.94 + bounce * 0.08;
       } else if (f.pose === 'victory') {
         const hop = Math.abs(Math.sin(this.elapsed * 6.5));
-        oy = -hop * 5.5 * p.scale;
+        oy = -Math.round(hop * 5.5 * p.scale);
         sx *= 1 - hop * 0.04;
         sy *= 1 + hop * 0.05;
       } else if (f.pose === 'charge') {
-        // Tense power-up stance vibrating with energy!
-        ox = Math.sin(this.elapsed * 65) * 1.1 * p.scale;
-        sx *= 1.07;
-        sy *= 0.92;
-        rot = -0.05;
+        // Tense pixel-crisp power-up stance vibrating with energy!
+        ox = Math.round(Math.sin(this.elapsed * 65) * 1.2 * p.scale);
+        sx *= 1.05;
+        sy *= 0.94;
+        rot = 0;
       } else {
-        // Volume-preserving grounded fighting-stance breathing (boots locked to stage floor!)
-        sx *= 1 - breathe * 0.024;
-        sy *= 1 + breathe * 0.032;
-        rot = breathe * 0.014;
+        // Razor-sharp grounded fighting-stance breathing (zero sub-pixel rotation shimmer!)
+        sx *= 1 - breathe * 0.022;
+        sy *= 1 + breathe * 0.028;
+        rot = 0;
       }
 
       // Crisp anime motion-smear silhouette ghost trailing behind strikes & blitzes!
@@ -4153,101 +4137,67 @@ export class BattleEngine {
         ctx.scale(f.facing * sx, sy);
         ctx.rotate(rot - 0.04);
         ctx.globalAlpha = dashSprite ? 0.28 : 0.24;
-        ctx.drawImage(active.flashWhite, -dw / 2, -dh, dw, dh);
+        ctx.drawImage(active.flashWhite, -ax, -ay, dw, dh);
         ctx.restore();
       }
 
       ctx.save();
       ctx.translate(Math.round(p.sx + f.facing * ox), Math.round(p.sy + oy));
-      if (f.transformed && f.alive) {
-        ctx.shadowColor = f.def.transform.paletteOverride.aura ?? f.def.accentColor;
-        ctx.shadowBlur = 14;
-      }
       ctx.scale(f.facing * sx, sy);
       ctx.rotate(rot);
       if (!f.alive) ctx.globalAlpha = 0.72;
       ctx.drawImage(
         flash ? active.flashWhite : active.img,
-        -dw / 2,
-        -dh + (f.spinTimer > 0 ? dh * 0.42 : 0),
+        -ax,
+        -ay + (f.spinTimer > 0 ? active.contentH * p.scale * 0.44 : 0),
         dw,
         dh
       );
       ctx.restore();
     }
 
-    // Dynamic Sakuga slash/punch smear arc in front of fighter on attacks (now including attack1 active swing!)
+    // Dynamic Sakuga pixel-art crescent slash/punch smear arc on attacks!
     if (f.alive && (f.pose === 'attack2' || f.pose === 'uppercut' || (f.pose === 'attack1' && atk1Swinging))) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = f.transformed
+      const smearCol = f.transformed
         ? f.def.transform.paletteOverride.aura ?? f.def.accentColor
         : f.def.accentColor;
-      ctx.lineWidth = (f.pose === 'attack1' ? 3.2 : 5.2) * p.scale;
-      ctx.beginPath();
       if (f.pose === 'uppercut') {
-        ctx.arc(p.sx + f.facing * 12 * p.scale, p.sy - 36 * p.scale, 30 * p.scale, -1.55, 0.35);
+        drawPixelSlashArc(ctx, p.sx + f.facing * 12 * p.scale, p.sy - 36 * p.scale, 28 * p.scale, -1.55, 0.35, 5.5 * p.scale, smearCol, '#ffffff', f.facing);
       } else if (f.pose === 'attack1') {
-        ctx.arc(p.sx + f.facing * 9 * p.scale, p.sy - 32 * p.scale, 24 * p.scale, -0.8, 0.65);
+        drawPixelSlashArc(ctx, p.sx + f.facing * 9 * p.scale, p.sy - 32 * p.scale, 24 * p.scale, -0.8, 0.65, 3.8 * p.scale, smearCol, '#ffffff', f.facing);
       } else {
-        ctx.arc(p.sx + f.facing * 11 * p.scale, p.sy - 34 * p.scale, 32 * p.scale, -1.05, 0.85);
+        drawPixelSlashArc(ctx, p.sx + f.facing * 11 * p.scale, p.sy - 34 * p.scale, 30 * p.scale, -1.05, 0.85, 5.5 * p.scale, smearCol, '#ffffff', f.facing);
       }
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = (f.pose === 'attack1' ? 1.2 : 1.9) * p.scale;
-      ctx.stroke();
       ctx.restore();
     }
-    // Guard shield arc in front of defending fighter!
+    // Pixel-stepped guard shield arc in front of defending fighter!
     if (f.alive && isGuarding) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = f.def.accentColor;
-      ctx.lineWidth = 3 * p.scale;
-      ctx.beginPath();
-      ctx.arc(
-        p.sx + f.facing * 12 * p.scale,
-        p.sy - 32 * p.scale,
-        22 * p.scale,
-        f.facing > 0 ? -1.1 : Math.PI - 1.1,
-        f.facing > 0 ? 1.1 : Math.PI + 1.1
-      );
-      ctx.stroke();
+      drawPixelSlashArc(ctx, p.sx + f.facing * 11 * p.scale, p.sy - 32 * p.scale, 21 * p.scale, -1.1, 1.1, 3.5 * p.scale, f.def.accentColor, '#ffffff', f.facing);
       ctx.restore();
     }
 
-    // Anticipation charge orb right between hands (Kamehameha / Hollow Purple / Final Flash)!
+    // Anticipation charge pixel energy sphere right between hands!
     if (f.chargeMove && f.chargePhase > 0) {
-      const r = 6 + Math.sin(this.elapsed * 42) * 3 + (1 - f.chargePhase / 0.42) * 14;
+      const r = 6 + Math.sin(this.elapsed * 42) * 2.5 + (1 - f.chargePhase / 0.42) * 12;
       const orbX = p.sx + f.facing * (beamSprite ? 16 : 12) * p.scale;
       const orbY = p.sy - 26 * p.scale;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = f.chargeMove.color;
-      ctx.beginPath();
-      ctx.arc(orbX, orbY, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(orbX, orbY, r * 0.5, 0, Math.PI * 2);
-      ctx.fill();
+      drawPixelEnergyOrb(ctx, orbX, orbY, r, f.chargeMove.color, '#ffffff', this.elapsed, true);
       ctx.restore();
     }
 
-    // Naruto spinning Rasengan in hand during dash!
+    // Naruto spinning pixel Rasengan in hand during dash!
     if (f.def.id === 'naruto' && f.activeMove?.id === 'rasengan') {
       const rx = p.sx + f.facing * 20 * p.scale;
       const ry = p.sy - 28 * p.scale;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.arc(rx, ry, 11 + Math.sin(this.elapsed * 50) * 2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#e0f2fe';
-      ctx.beginPath();
-      ctx.arc(rx, ry, 6, 0, Math.PI * 2);
-      ctx.fill();
+      drawPixelEnergyOrb(ctx, rx, ry, 10 + Math.sin(this.elapsed * 50) * 2, '#38bdf8', '#e0f2fe', this.elapsed * 2, true);
       ctx.restore();
     }
 
@@ -4257,22 +4207,25 @@ export class BattleEngine {
         const ang = (i / 4) * Math.PI - Math.PI * 0.95;
         const ox = p.sx + Math.cos(ang) * 22 * p.scale;
         const oy = p.sy - 28 * p.scale + Math.sin(ang) * 14 * p.scale + Math.sin(this.elapsed * 4 + i) * 2;
-        ctx.fillStyle = '#09090b';
-        ctx.beginPath();
-        ctx.arc(ox, oy, 3.5, 0, Math.PI * 2);
-        ctx.fill();
+        fillPixelCircle(ctx, ox, oy, 3, '#09090b');
+        ctx.fillStyle = '#52525b';
+        ctx.fillRect(Math.round(ox - 1), Math.round(oy - 2), 2, 1);
       }
     }
 
-    // Gojo Infinity distortion ripple / Guard shield!
+    // Gojo Infinity distortion ripple / pixel Guard shield!
     if ((f.blockTimer > 0 || f.infinityTimer > 0) && f.alive) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = f.def.id === 'gojo' ? '#67e8f9' : '#e2e8f0';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.ellipse(p.sx, p.sy - 22 * p.scale, 24 * p.scale, 28 * p.scale, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      strokePixelEllipse(
+        ctx,
+        p.sx,
+        p.sy - 22 * p.scale,
+        24 * p.scale,
+        28 * p.scale,
+        2,
+        f.def.id === 'gojo' ? '#67e8f9' : '#e2e8f0'
+      );
       ctx.restore();
     }
 
@@ -4312,58 +4265,52 @@ export class BattleEngine {
 
     if (proj.kind === 'slash') {
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = proj.color;
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.arc(-5, 0, proj.radius * 0.95, -Math.PI * 0.45, Math.PI * 0.45);
-      ctx.stroke();
-      ctx.strokeStyle = proj.secondaryColor;
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
+      drawPixelSlashArc(ctx, -5, 0, proj.radius * 0.95, -Math.PI * 0.46, Math.PI * 0.46, 6, proj.color, proj.secondaryColor, 1);
+      // Faint trailing echo crescent
+      ctx.globalAlpha = 0.45;
+      drawPixelSlashArc(ctx, -11, 0, proj.radius * 0.78, -Math.PI * 0.36, Math.PI * 0.36, 3, proj.color, '#ffffff', 1);
     } else if (proj.kind === 'shuriken') {
-      ctx.rotate(this.elapsed * 26);
+      ctx.globalCompositeOperation = 'lighter';
+      const spin = Math.floor(this.elapsed * 22) % 2 === 0;
       ctx.fillStyle = proj.color;
-      ctx.fillRect(-7, -1.5, 14, 3);
-      ctx.fillRect(-1.5, -7, 3, 14);
+      if (spin) {
+        ctx.fillRect(-8, -1, 16, 2);
+        ctx.fillRect(-1, -8, 2, 16);
+      } else {
+        drawPixelLine(ctx, -6, -6, 6, 6, 2);
+        drawPixelLine(ctx, -6, 6, 6, -6, 2);
+      }
       ctx.fillStyle = proj.secondaryColor;
-      ctx.fillRect(-2.5, -2.5, 5, 5);
+      ctx.fillRect(-2, -2, 5, 5);
     } else if (proj.kind === 'purple') {
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = '#a855f7';
-      ctx.beginPath();
-      ctx.arc(0, 0, proj.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#f5d0fe';
-      ctx.beginPath();
-      ctx.arc(0, 0, proj.radius * 0.55, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, proj.radius + 5 + Math.sin(this.elapsed * 30) * 3, 0, Math.PI * 2);
-      ctx.stroke();
+      drawPixelEnergyOrb(ctx, 0, 0, proj.radius, '#a855f7', '#f5d0fe', this.elapsed, true);
+      strokePixelEllipse(ctx, 0, 0, proj.radius + 5 + Math.round(Math.sin(this.elapsed * 30) * 3), proj.radius + 5, 2, '#ffffff');
+      const tick = Math.floor(this.elapsed * 18);
+      drawPixelLightning(ctx, -proj.radius - 4, -4, proj.radius + 4, 4, 4, 5, '#e879f9', 1, tick);
     } else if (proj.kind === 'fist') {
-      ctx.fillStyle = proj.color;
-      ctx.beginPath();
-      ctx.arc(0, 0, 7, 0, Math.PI * 2);
-      ctx.fill();
+      fillPixelCircle(ctx, 0, 0, 8, '#09090b');
+      fillPixelCircle(ctx, 0, 0, 7, proj.color);
       ctx.fillStyle = proj.secondaryColor;
-      ctx.fillRect(-14, -2, 10, 4);
+      ctx.fillRect(-15, -2, 10, 4);
+      ctx.fillRect(-20, -1, 5, 2);
     } else if (proj.kind === 'arrow') {
       ctx.fillStyle = proj.color;
       ctx.fillRect(-14, -3, 28, 6);
       ctx.fillStyle = '#fef08a';
-      ctx.fillRect(8, -5, 7, 10);
+      ctx.fillRect(8, -5, 6, 10);
+      ctx.fillRect(14, -2, 4, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-12, -1, 22, 2);
     } else {
       ctx.globalCompositeOperation = 'lighter';
+      // Crisp trailing pixel energy tail
       ctx.fillStyle = proj.color;
-      ctx.beginPath();
-      ctx.arc(0, 0, proj.radius * 0.78, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = proj.secondaryColor;
-      ctx.beginPath();
-      ctx.arc(0, 0, proj.radius * 0.42, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.globalAlpha = 0.55;
+      ctx.fillRect(Math.round(-proj.radius * 1.9), -2, Math.round(proj.radius * 1.3), 4);
+      ctx.fillRect(Math.round(-proj.radius * 2.5), -1, Math.round(proj.radius * 0.7), 2);
+      ctx.globalAlpha = 1;
+      drawPixelEnergyOrb(ctx, 0, 0, Math.max(4, proj.radius * 0.78), proj.color, proj.secondaryColor, this.elapsed, true);
     }
     ctx.restore();
   }
@@ -4371,52 +4318,41 @@ export class BattleEngine {
   private drawBeam(ctx: CanvasRenderingContext2D, b: BeamEntity): void {
     const start = project(b.x, b.y, b.z);
     const end = project(b.x + b.dir * b.length, b.y, b.z);
-    const sx = Math.min(start.sx, end.sx);
-    const w = Math.abs(end.sx - start.sx);
-    const flicker = Math.sin(this.elapsed * 52 + b.id) * 4;
-    const h = Math.max(8, (b.width + flicker) * Math.min(1, b.life * 4));
+    const sx = Math.round(Math.min(start.sx, end.sx));
+    const w = Math.max(2, Math.round(Math.abs(end.sx - start.sx)));
+    const flicker = Math.round(Math.sin(this.elapsed * 52 + b.id) * 4);
+    const h = Math.max(8, Math.round((b.width + flicker) * Math.min(1, b.life * 4)));
     const cy = Math.round(start.sy);
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    // Wide ambient bloom halo!
+    // Wide pixel-stepped ambient glow halo
     ctx.fillStyle = b.color;
     ctx.globalAlpha = 0.34;
-    ctx.fillRect(Math.round(sx), Math.round(cy - h * 0.85), Math.round(w), Math.round(h * 1.7));
-    // Core beam body
-    ctx.globalAlpha = 0.9;
-    ctx.fillRect(Math.round(sx), Math.round(cy - h / 2), Math.round(w), Math.round(h));
-    // White-hot center core
+    ctx.fillRect(sx, Math.round(cy - h * 0.85), w, Math.round(h * 1.7));
+    // Core beam body + jagged stepped edge pulse
+    ctx.globalAlpha = 0.92;
+    ctx.fillRect(sx, Math.round(cy - h / 2), w, h);
+    for (let px = sx; px < sx + w; px += 18) {
+      const wave = Math.sin(this.elapsed * 38 + px * 0.08) > 0 ? 2 : -1;
+      ctx.fillRect(px, Math.round(cy - h / 2 - wave), 10, h + wave * 2);
+    }
+    // White-hot inner core
     ctx.fillStyle = b.secondaryColor;
     ctx.globalAlpha = 0.98;
-    ctx.fillRect(Math.round(sx), Math.round(cy - h * 0.24), Math.round(w), Math.round(h * 0.48));
-    // Concentric DBZ shock rings travelling down beam!
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
+    const coreH = Math.max(3, Math.round(h * 0.46));
+    ctx.fillRect(sx, Math.round(cy - coreH / 2), w, coreH);
+    // Crisp pixel shockwave rings travelling down the beam!
     for (let k = 0; k < 3; k++) {
-      const rx = start.sx + b.dir * (((this.elapsed * 420 + k * 90) % Math.max(40, w)));
-      ctx.beginPath();
-      ctx.ellipse(rx, cy, 5, h * 0.65, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      const rx = start.sx + b.dir * ((this.elapsed * 420 + k * 90) % Math.max(40, w));
+      strokePixelEllipse(ctx, rx, cy, 5, Math.max(6, Math.round(h * 0.68)), 2, '#ffffff');
     }
-    // Origin flare
-    ctx.fillStyle = b.color;
-    ctx.beginPath();
-    ctx.arc(start.sx, cy, h * 0.72, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(start.sx, cy, h * 0.42, 0, Math.PI * 2);
-    ctx.fill();
-    // Tip explosion flare
-    ctx.fillStyle = b.color;
-    ctx.beginPath();
-    ctx.arc(end.sx, cy, h * 0.82, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(end.sx, cy, h * 0.46, 0, Math.PI * 2);
-    ctx.fill();
+    // Pixel-art origin flare & starburst
+    drawPixelEnergyOrb(ctx, start.sx, cy, Math.round(h * 0.7), b.color, '#ffffff', this.elapsed, false);
+    drawPixelStarBurst(ctx, start.sx, cy, Math.round(h * 0.95), '#ffffff', b.color, true);
+    // Tip explosion burst
+    drawPixelEnergyOrb(ctx, end.sx, cy, Math.round(h * 0.82), b.color, '#ffffff', this.elapsed, false);
+    drawPixelStarBurst(ctx, end.sx, cy, Math.round(h * 1.15), '#ffffff', b.color, true);
     ctx.restore();
   }
 }

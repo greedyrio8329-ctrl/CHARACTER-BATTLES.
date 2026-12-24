@@ -41,11 +41,8 @@ export const FighterPortrait: React.FC<Props> = ({ id, size = 48, transformed = 
       ctx.fillRect(0, ch * 0.22, cw, 2);
       ctx.fillRect(0, ch * 0.62, cw, 2);
 
-      // Draw zoomed head-and-shoulders crop centered inside portrait square
-      const cropH = Math.round(hd.h * hd.headCropH);
-      const cropY = Math.round(hd.h * hd.headCropY);
-      const cropW = Math.min(hd.w, cropH);
-      const cropX = Math.round((hd.w - cropW) * 0.5);
+      // Draw zoomed head-and-shoulders pixel crop centered inside portrait square
+      const [cropX, cropY, cropW, cropH] = hd.headCrop;
       ctx.drawImage(hd.img, cropX, cropY, cropW, cropH, 0, 2, cw, ch - 2);
 
       if (transformed) {
