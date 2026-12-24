@@ -374,6 +374,21 @@
       "headCropY": 0.02,
       "headCropH": 0.46
     },
+    "run2": {
+      "worldHeight": 70,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    },
+    "dash": {
+      "worldHeight": 68,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    },
+    "guard": {
+      "worldHeight": 71,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    },
     "hit": {
       "worldHeight": 70,
       "headCropY": 0.02,
@@ -402,6 +417,11 @@
       "headCropH": 0.48
     },
     "run1": {
+      "worldHeight": 72,
+      "headCropY": 0.06,
+      "headCropH": 0.48
+    },
+    "run2": {
       "worldHeight": 72,
       "headCropY": 0.06,
       "headCropH": 0.48
@@ -450,6 +470,11 @@
     },
     "run2": {
       "worldHeight": 73,
+      "headCropY": 0.02,
+      "headCropH": 0.46
+    },
+    "dash": {
+      "worldHeight": 62,
       "headCropY": 0.02,
       "headCropH": 0.46
     },
@@ -502,6 +527,11 @@
     },
     "run2": {
       "worldHeight": 71,
+      "headCropY": 0.0,
+      "headCropH": 0.44
+    },
+    "dash": {
+      "worldHeight": 68,
       "headCropY": 0.0,
       "headCropH": 0.44
     },
