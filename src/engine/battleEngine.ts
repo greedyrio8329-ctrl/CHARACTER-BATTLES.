@@ -31,6 +31,22 @@ import {
   fillPixelEllipse,
   strokePixelEllipse,
 } from './pixelVfx';
+import {
+  drawGroundTrench,
+  drawSakugaBolt,
+  drawSakugaEmber,
+  drawSakugaImpactFrame,
+  drawSakugaSlashWave,
+  drawUfotableRibbon,
+  drawWarpLink,
+  getFighterSakugaStyle,
+  SAKUGA_PALETTES,
+  type GroundTrench,
+  type HakiBolt,
+  type SakugaEmber,
+  type SakugaStyle,
+  type WarpLink,
+} from './sakugaVfx';
 import type {
   ArenaId,
   BannerState,
@@ -200,6 +216,8 @@ interface DragonRibbon {
   life: number;
   maxLife: number;
   phase: number;
+  style?: SakugaStyle;
+  scale?: number;
 }
 
 interface DelayedCut {
@@ -325,6 +343,7 @@ interface SlashEffect {
   life: number;
   maxLife: number;
   angle: number;
+  style?: SakugaStyle;
 }
 
 interface DomainOverlayState {
@@ -372,6 +391,10 @@ export class BattleEngine {
   private shadowClones: ShadowClone[] = [];
   private vortexes: GravityVortex[] = [];
   private ribbons: DragonRibbon[] = [];
+  private hakiBolts: HakiBolt[] = [];
+  private warpLinks: WarpLink[] = [];
+  private embers: SakugaEmber[] = [];
+  private groundTrenches: GroundTrench[] = [];
   private delayedCuts: DelayedCut[] = [];
   private giantFists: GiantFist[] = [];
   private shockwaves: ShockwaveRing[] = [];
@@ -400,7 +423,9 @@ export class BattleEngine {
   private impactFlash = 0;
   private impactFlashColor = '#ffffff';
   private impactFrameTimer = 0;
+  private impactFrameMax = 0.08;
   private impactFrameInvert = false;
+  private impactFrameStyle: SakugaStyle = 'haki';
   private impactFrameX = VIRTUAL_W / 2;
   private impactFrameY = VIRTUAL_H / 2;
   private speedLineTimer = 0;
@@ -735,12 +760,123 @@ export class BattleEngine {
     this.emitHud(true);
   }
 
-  private triggerImpactFrame(duration = 0.065, invert = false, worldX = 0, worldY = 0, worldZ = 20): void {
+  private triggerImpactFrame(
+    duration = 0.075,
+    invert = false,
+    worldX = 0,
+    worldY = 0,
+    worldZ = 20,
+    style: SakugaStyle = 'haki'
+  ): void {
     this.impactFrameTimer = Math.max(this.impactFrameTimer, duration);
+    this.impactFrameMax = Math.max(duration, 0.04);
     this.impactFrameInvert = invert;
+    this.impactFrameStyle = style;
     const p = project(worldX, worldY, worldZ);
     this.impactFrameX = p.sx;
     this.impactFrameY = p.sy;
+  }
+
+  private spawnSakugaBolts(
+    x: number,
+    y: number,
+    z: number,
+    style: SakugaStyle,
+    count = 3,
+    reach = 115,
+    thickness = 3.5
+  ): void {
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.85;
+      const dist = reach * (0.65 + Math.random() * 0.55);
+      this.hakiBolts.push({
+        x0: x,
+        y0: y,
+        z0: z,
+        x1: x + Math.cos(ang) * dist,
+        y1: y,
+        z1: Math.max(6, z + Math.sin(ang) * dist * 0.72),
+        style,
+        thickness,
+        seed: Math.random() * 100,
+        life: 0.16 + Math.random() * 0.1,
+        maxLife: 0.26,
+      });
+    }
+    if (this.hakiBolts.length > 18) this.hakiBolts.splice(0, this.hakiBolts.length - 18);
+  }
+
+  private spawnWarpLink(
+    x0: number,
+    y0: number,
+    z0: number,
+    x1: number,
+    y1: number,
+    z1: number,
+    style: SakugaStyle
+  ): void {
+    const pal = SAKUGA_PALETTES[style];
+    this.warpLinks.push({
+      x0, y0, z0, x1, y1, z1,
+      color: pal.mid,
+      core: pal.core,
+      life: 0.24,
+      maxLife: 0.24,
+    });
+    if (this.warpLinks.length > 12) this.warpLinks.shift();
+  }
+
+  private spawnSakugaEmbers(
+    x: number,
+    y: number,
+    z: number,
+    style: SakugaStyle,
+    count = 10,
+    speed = 115
+  ): void {
+    const pal = SAKUGA_PALETTES[style];
+    const shape: SakugaEmber['shape'] =
+      style === 'water'
+        ? 'drop'
+        : style === 'sun' || style === 'kurama' || style === 'ki_gold'
+        ? 'flame'
+        : style === 'haki' || style === 'shrine' || style === 'getsuga'
+        ? 'ink'
+        : 'spark';
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = speed * (0.4 + Math.random() * 0.9);
+      this.embers.push({
+        x: x + (Math.random() - 0.5) * 14,
+        y: y + (Math.random() - 0.5) * 6,
+        z: z + (Math.random() - 0.5) * 12,
+        vx: Math.cos(ang) * spd,
+        vy: (Math.random() - 0.5) * 28,
+        vz: Math.abs(Math.sin(ang)) * spd * 0.8 + 20,
+        color: i % 2 === 0 ? pal.mid : pal.outer,
+        core: pal.core,
+        size: shape === 'ink' ? 3 : 2 + (i % 2),
+        shape,
+        life: 0.34 + Math.random() * 0.28,
+        maxLife: 0.62,
+      });
+    }
+    if (this.embers.length > 72) this.embers.splice(0, this.embers.length - 72);
+  }
+
+  private spawnGroundTrench(x: number, y: number, maxRadius: number, style: SakugaStyle): void {
+    const pal = SAKUGA_PALETTES[style];
+    this.groundTrenches.push({
+      x,
+      y,
+      radius: 12,
+      maxRadius,
+      outerColor: pal.mid,
+      innerColor: pal.core,
+      life: 0.36,
+      maxLife: 0.36,
+    });
+    if (this.groundTrenches.length > 10) this.groundTrenches.shift();
   }
 
   public forceClash(): void {
@@ -924,6 +1060,10 @@ export class BattleEngine {
     this.shadowClones = [];
     this.vortexes = [];
     this.ribbons = [];
+    this.hakiBolts = [];
+    this.warpLinks = [];
+    this.embers = [];
+    this.groundTrenches = [];
     this.delayedCuts = [];
     this.giantFists = [];
     this.shockwaves = [];
@@ -1493,7 +1633,11 @@ export class BattleEngine {
           this.hitstop = Math.max(this.hitstop, 0.045);
           this.shakeMag = Math.max(this.shakeMag, 8);
           audio.playWallBounce(audioPan(f.x));
-          this.spawnShockwave(f.x, f.y, 44, '#f8fafc');
+          this.spawnShockwave(f.x, f.y, 52, '#f8fafc');
+          this.spawnGroundTrench(f.x, f.y, 68, 'haki');
+          this.spawnSakugaBolts(f.x, f.y, 12, 'haki', 3, 95, 3.2);
+          this.spawnSakugaEmbers(f.x, f.y, 8, 'haki', 10, 125);
+          this.triggerImpactFrame(0.055, false, f.x, f.y, 12, 'haki');
           this.spawnCrack(f.x, f.y, 28);
           this.spawnDebris(f.x, f.y, 2, 4);
         } else if (f.vz < -105) {
@@ -1526,7 +1670,11 @@ export class BattleEngine {
         this.hitstop = Math.max(this.hitstop, 0.055);
         this.shakeMag = Math.max(this.shakeMag, 9);
         audio.playWallBounce(audioPan(f.x));
-        this.spawnShockwave(f.x, f.y, 50, '#fde047');
+        this.spawnShockwave(f.x, f.y, 58, '#fde047');
+        this.spawnGroundTrench(f.x, f.y, 64, 'haki');
+        this.spawnSakugaBolts(f.x, f.y, f.z + 20, 'haki', 4, 115, 3.5);
+        this.spawnSakugaEmbers(f.x, f.y, f.z + 20, 'haki', 12, 130);
+        this.triggerImpactFrame(0.06, true, f.x, f.y, f.z + 20, 'haki');
         this.spawnBurst(f.x, f.y, f.z + 20, 10, '#fef08a', '#ffffff', 120);
         this.spawnDebris(f.x, f.y, Math.max(4, f.z + 12), 4);
       }
@@ -1702,28 +1850,35 @@ export class BattleEngine {
     const baseSpeed =
       f.speed * (f.transformed ? f.def.transform.speedMult : 1) * (this.suddenDeath ? 1.25 : 1);
 
-    // DBZ / Anime Fighter Instant Vanish AIR-CHASE when opponent is launched high!
+      // DBZ / Anime Fighter Instant Vanish AIR-CHASE when opponent is launched high!
     if (
-      target.z > 30 &&
+      target.z > 28 &&
       target.stunTimer > 0.08 &&
       f.chaseCooldown <= 0 &&
-      absDx > 48 &&
-      absDx < 220 &&
-      Math.random() < dt * 7.5
+      absDx > 44 &&
+      absDx < 225 &&
+      Math.random() < dt * 8.5
     ) {
+      const oldX = f.x;
+      const oldY = f.y;
+      const oldZ = f.z + 22;
+      const style = getFighterSakugaStyle(f.def.id, f.transformed);
       this.spawnAfterimage(f, f.def.accentColor);
       audio.playTeleport(audioPan(f.x));
-      this.spawnBurst(f.x, f.y, f.z + 20, 6, f.def.accentColor, '#ffffff', 60);
       f.x = Math.max(-STAGE_HALF_X + 20, Math.min(STAGE_HALF_X - 20, target.x + (target.x > 0 ? -32 : 32)));
       f.y = target.y;
       f.z = target.z + 10;
       f.vz = -45;
       f.facing = target.x >= f.x ? 1 : -1;
-      f.chaseCooldown = 2.6;
+      target.facing = (f.facing * -1) as 1 | -1;
+      f.chaseCooldown = 2.4;
       f.pose = 'attack2';
-      this.spawnBurst(f.x, f.y, f.z + 20, 6, '#ffffff', f.def.accentColor, 65);
-      // Instant downward meteor spike for a ground-bounce juggle!
-      this.spawnSlash(target.x, target.y, target.z + 16, f.facing, 26, f.def.accentColor, '#ffffff');
+      // Logical warp streak linking origin -> air chase point!
+      this.spawnWarpLink(oldX, oldY, oldZ, f.x, f.y, f.z + 22, style);
+      this.spawnSakugaBolts(target.x, target.y, target.z + 20, style, 3, 95, 3.2);
+      this.spawnSakugaEmbers(target.x, target.y, target.z + 20, style, 12, 130);
+      this.spawnSlash(target.x, target.y, target.z + 16, f.facing, 34, f.def.accentColor, '#ffffff', style);
+      this.triggerImpactFrame(0.06, false, target.x, target.y, target.z + 20, style);
       this.applyDamage(f, target, Math.round(f.def.moves.heavy.damage * 0.9 * this.getDamageScale(f)), 110, 0, f.def.accentColor, true);
       target.vz = -275;
       return;
@@ -2031,6 +2186,7 @@ export class BattleEngine {
     if (f.def.id === 'luffy') {
       if (move.id === 'pistol' || move.id === 'red_hawk') {
         f.pose = 'attack2';
+        f.facing = target.x >= f.x ? 1 : -1;
         audio.playRubberSnap(pan);
         if (move.id === 'red_hawk') audio.playFireBurst(pan);
         const reach = move.id === 'red_hawk' ? 165 : 125;
@@ -2048,7 +2204,25 @@ export class BattleEngine {
           haki: f.transformed || move.id === 'red_hawk',
           flaming: move.id === 'red_hawk',
         });
-        if (Math.hypot(target.x - hitX, target.y - f.y) < 42) {
+        if (move.id === 'red_hawk') {
+          this.spawnSakugaBolts(hitX, target.y, target.z + 20, 'haki', 4, 125, 3.8);
+          this.spawnGroundTrench(hitX, target.y, 74, 'sun');
+          this.spawnSakugaEmbers(hitX, target.y, target.z + 20, 'sun', 16, 150);
+          this.ribbons.push({
+            x: hitX,
+            y: target.y,
+            z: target.z + 20,
+            facing: f.facing,
+            color: '#f97316',
+            core: '#fef08a',
+            life: 0.42,
+            maxLife: 0.42,
+            phase: Math.random() * 6,
+            style: 'sun',
+            scale: 1.05,
+          });
+        }
+        if (Math.hypot(target.x - hitX, target.y - f.y) < 46) {
           this.applyDamage(
             f,
             target,
@@ -2059,7 +2233,7 @@ export class BattleEngine {
             move.id === 'red_hawk'
           );
           if (move.id === 'red_hawk') {
-            this.spawnShockwave(target.x, target.y, 46, '#f97316');
+            this.spawnShockwave(target.x, target.y, 58, '#f97316');
           }
         }
         return;
@@ -2196,17 +2370,25 @@ export class BattleEngine {
       audio.playChidori(pan);
       this.spawnAfterimage(f, '#818cf8');
       if (Math.random() < 0.45) {
-        // Swap coordinates with target (Amenotejikara!)
+        // Amenotejikara instant swap with logical link tether + synced facing!
+        const ox = f.x;
+        const oy = f.y;
         const tx = target.x;
         const ty = target.y;
-        target.x = f.x;
-        target.y = f.y;
-        f.x = tx - f.facing * 24;
+        target.x = ox;
+        target.y = oy;
+        f.x = Math.max(-STAGE_HALF_X + 20, Math.min(STAGE_HALF_X - 20, tx - f.facing * 28));
         f.y = ty;
+        f.facing = target.x >= f.x ? 1 : -1;
+        target.facing = (f.facing * -1) as 1 | -1;
+        this.spawnWarpLink(ox, oy, f.z + 22, f.x, f.y, f.z + 22, 'chidori');
+        this.spawnWarpLink(tx, ty, target.z + 22, target.x, target.y, target.z + 22, 'void');
+        this.spawnSakugaBolts(f.x, f.y, f.z + 22, 'chidori', 3, 95, 3.2);
         this.spawnText(f.x, f.y, f.z + 48, 'SWAP!', '#c084fc', 0.9);
-        this.spawnShockwave(target.x, target.y, 38, '#a855f7');
+        this.spawnShockwave(target.x, target.y, 44, '#a855f7');
       } else {
         f.vx = f.facing * 320;
+        this.spawnSakugaBolts(f.x, f.y, f.z + 22, 'chidori', 2, 75, 2.8);
       }
       this.spawnBurst(f.x, f.y, f.z + 18, 12, '#38bdf8', '#ffffff', 85);
       return;
@@ -2224,14 +2406,36 @@ export class BattleEngine {
       audio.playSlash(pan, false);
     }
 
-    // ZORO: Oni Giri delayed triple emerald cross-slash!
+    // ZORO: Oni Giri dash-through warp streak + back-to-back sheath + Asura dragon ribbon!
     if (f.def.id === 'zoro' && move.id === 'oni_giri') {
+      const ox = f.x;
+      const oy = f.y;
+      const oldFacing = f.facing;
       f.pose = 'air_dash';
       audio.playSlash(pan, false);
       this.spawnAfterimage(f, '#10b981');
       this.spawnText(f.x, f.y, f.z + 48, 'ONI GIRI!', '#34d399', 0.85);
-      this.arenaRenderer.addDecal({ x: target.x, y: target.y, kind: 'slash', radius: 32, color: '#34d399', alpha: 0.56 });
-      f.x = Math.max(-STAGE_HALF_X + 20, Math.min(STAGE_HALF_X - 20, target.x + f.facing * 42));
+      this.arenaRenderer.addDecal({ x: target.x, y: target.y, kind: 'slash', radius: 36, color: '#34d399', alpha: 0.6 });
+      f.x = Math.max(-STAGE_HALF_X + 20, Math.min(STAGE_HALF_X - 20, target.x + oldFacing * 48));
+      f.facing = (oldFacing * -1) as 1 | -1; // Samurai back-to-back sheath stance!
+      this.spawnWarpLink(ox, oy, f.z + 24, f.x, f.y, f.z + 24, 'asura');
+      this.spawnSakugaBolts(target.x, target.y, target.z + 22, 'asura', 3, 110, 3.2);
+      this.spawnSakugaEmbers(target.x, target.y, target.z + 22, 'asura', 14, 145);
+      this.spawnGroundTrench(target.x, target.y, 68, 'asura');
+      this.ribbons.push({
+        x: target.x,
+        y: target.y,
+        z: target.z + 22,
+        facing: oldFacing,
+        color: '#10b981',
+        core: '#ecfdf5',
+        life: 0.5,
+        maxLife: 0.5,
+        phase: Math.random() * 6,
+        style: 'asura',
+        scale: 1.12,
+      });
+      this.triggerImpactFrame(0.065, true, target.x, target.y, target.z + 22, 'asura');
       for (let i = -1; i <= 1; i++) {
         this.delayedCuts.push({
           x: target.x,
@@ -2251,26 +2455,32 @@ export class BattleEngine {
       return;
     }
 
-    // TANJIRO: Flowing Water Breathing / Sun Dragon Ribbon!
+    // TANJIRO: ufotable Water Breathing / Hinokami Kagura Dragon Ribbon + Embers!
     if (f.def.id === 'tanjiro') {
       const isSun = f.transformed || move.id === 'sun_dragon' || move.id === 'clear_sky';
+      const st: SakugaStyle = isSun ? 'sun' : 'water';
       if (isSun) {
         audio.playFireBurst(pan);
-        this.spawnShockwave(f.x, f.y, 48, '#f97316');
+        this.spawnShockwave(f.x, f.y, 56, '#f97316');
       } else {
         audio.playWaterWave(pan);
-        this.spawnShockwave(f.x, f.y, 44, '#38bdf8');
+        this.spawnShockwave(f.x, f.y, 52, '#38bdf8');
       }
+      this.spawnGroundTrench(f.x + f.facing * 20, f.y, 64, st);
+      this.spawnSakugaEmbers(f.x + f.facing * 26, f.y, f.z + 22, st, 16, 130);
+      this.spawnSakugaBolts(f.x + f.facing * 26, f.y, f.z + 24, st, 2, 95, 2.8);
       this.ribbons.push({
-        x: f.x + f.facing * 18,
+        x: f.x + f.facing * 22,
         y: f.y,
-        z: f.z + 20,
+        z: f.z + 22,
         facing: f.facing,
         color: isSun ? '#f97316' : '#38bdf8',
         core: isSun ? '#fef08a' : '#e0f2fe',
-        life: 0.48,
-        maxLife: 0.48,
+        life: 0.58,
+        maxLife: 0.58,
         phase: Math.random() * 6,
+        style: st,
+        scale: isSun ? 1.25 : 1.15,
       });
     }
 
@@ -2319,9 +2529,13 @@ export class BattleEngine {
       case 'dash':
         f.pose = f.z > 6 || move.id === 'instant_combo' || move.id === 'flash_step' ? 'air_dash' : 'attack2';
         if (move.id === 'instant_combo' || move.id === 'flash_step') {
+          const ox = f.x;
+          const oy = f.y;
+          const oz = f.z + 22;
+          const st = getFighterSakugaStyle(f.def.id, f.transformed);
           audio.playTeleport(pan);
           this.spawnAfterimage(f, move.color);
-          this.spawnBurst(f.x, f.y, f.z + 18, 10, '#e2e8f0', move.color, 72);
+          this.spawnBurst(f.x, f.y, f.z + 18, 8, '#e2e8f0', move.color, 72);
           this.spawnText(
             f.x,
             f.y,
@@ -2332,8 +2546,12 @@ export class BattleEngine {
           );
           f.x = Math.max(-STAGE_HALF_X + 20, Math.min(STAGE_HALF_X - 20, target.x - f.facing * 26));
           f.y = target.y;
+          f.facing = target.x >= f.x ? 1 : -1;
+          this.spawnWarpLink(ox, oy, oz, f.x, f.y, f.z + 22, st);
+          this.spawnGroundTrench(ox, oy, 46, st);
+          this.spawnSakugaEmbers(f.x, f.y, f.z + 22, st, 10, 120);
           this.spawnAfterimage(f, move.secondaryColor);
-          this.spawnBurst(f.x, f.y, f.z + 18, 10, move.color, move.secondaryColor, 78);
+          this.spawnBurst(f.x, f.y, f.z + 18, 8, move.color, move.secondaryColor, 78);
         } else {
           audio.playDash(pan);
           f.vx = f.facing * 310;
@@ -2478,7 +2696,7 @@ export class BattleEngine {
         if (!o.alive || o.uid === f.uid || f.activeMoveHitTargets.has(o.uid)) continue;
         if (Math.abs(o.x - f.x) < 40 && Math.abs(o.y - f.y) < move.depthRange + 6) {
           f.activeMoveHitTargets.add(o.uid);
-          this.spawnSlash(o.x, o.y, o.z + 20, f.facing, 28, move.color, move.secondaryColor);
+          this.spawnSlash(o.x, o.y, o.z + 20, f.facing, 34, move.color, move.secondaryColor, getFighterSakugaStyle(f.def.id, f.transformed));
           this.applyDamage(f, o, move.damage * this.getDamageScale(f), move.knockback, move.launchZ, move.color, true);
           if (f.def.fightingStyle === 'swordsman') audio.playSlash(audioPan(o.x), false);
         }
@@ -2496,9 +2714,10 @@ export class BattleEngine {
               f.y,
               f.z + 20,
               f.facing,
-              f.def.fightingStyle === 'swordsman' ? 28 : 18,
+              f.def.fightingStyle === 'swordsman' ? 32 : 22,
               move.color,
-              move.secondaryColor
+              move.secondaryColor,
+              getFighterSakugaStyle(f.def.id, f.transformed)
             );
             this.applyDamage(f, o, move.damage * this.getDamageScale(f), move.knockback, move.launchZ, move.color, false);
             if (move === f.def.moves.basic) {
@@ -2594,7 +2813,26 @@ export class BattleEngine {
     if (f.def.id === 'sukuna') audio.playShrineGong();
     else audio.playTransform(audioPan(f.x));
 
-    this.triggerImpactFrame(0.085, true);
+    const trStyle = getFighterSakugaStyle(f.def.id, true);
+    this.triggerImpactFrame(0.095, true, f.x, f.y, f.z + 24, trStyle);
+    this.spawnSakugaBolts(f.x, f.y, f.z + 24, trStyle, 6, 165, 4.4);
+    this.spawnGroundTrench(f.x, f.y, 108, trStyle);
+    this.spawnSakugaEmbers(f.x, f.y, f.z + 24, trStyle, 22, 165);
+    for (const dir of [-1, 1] as const) {
+      this.ribbons.push({
+        x: f.x,
+        y: f.y,
+        z: f.z + 20,
+        facing: dir,
+        color: SAKUGA_PALETTES[trStyle].mid,
+        core: SAKUGA_PALETTES[trStyle].core,
+        life: 0.62,
+        maxLife: 0.62,
+        phase: Math.random() * 6,
+        style: trStyle,
+        scale: 1.25,
+      });
+    }
     this.hitstop = 0.095;
     this.shakeMag = 11;
     this.impactFlash = 0.36;
@@ -2699,8 +2937,13 @@ export class BattleEngine {
         return;
       }
       audio.playSwordClash(audioPan(mx));
-      this.triggerImpactFrame(0.055, false, mx, my, 20);
-      this.hitstop = Math.max(this.hitstop, 0.08);
+      const clashStyle: SakugaStyle =
+        attacker.transformed || defender.transformed ? 'haki' : getFighterSakugaStyle(attacker.def.id, attacker.transformed);
+      this.triggerImpactFrame(0.08, false, mx, my, 22, clashStyle);
+      this.spawnSakugaBolts(mx, my, 22, clashStyle, 5, 145, 4.2);
+      this.spawnGroundTrench(mx, my, 82, clashStyle);
+      this.spawnSakugaEmbers(mx, my, 22, clashStyle, 16, 155);
+      this.hitstop = Math.max(this.hitstop, 0.085);
       this.shakeMag = Math.max(this.shakeMag, 8);
       attacker.vx = attacker.x <= defender.x ? -95 : 95;
       defender.vx = defender.x >= attacker.x ? 95 : -95;
@@ -2759,6 +3002,10 @@ export class BattleEngine {
     defender.ki = Math.min(defender.maxKi, defender.ki + 10);
 
     const dir = attacker ? (defender.x >= attacker.x ? 1 : -1) : defender.facing * -1;
+    // Logical combat facing: defender snaps toward attacker on frontal/side impact!
+    if (attacker && Math.abs(defender.x - attacker.x) > 5) {
+      defender.facing = (dir * -1) as 1 | -1;
+    }
     defender.vx = dir * knockback * (heavy ? 1.35 : 0.9);
     if (launchZ > 0) defender.vz = Math.max(defender.vz, launchZ * 1.15);
 
@@ -2768,22 +3015,49 @@ export class BattleEngine {
       attacker.comboTimer = 2.2;
     }
 
+    const hitStyle: SakugaStyle = attacker
+      ? getFighterSakugaStyle(attacker.def.id, attacker.transformed)
+      : 'ki_gold';
+
     audio.playHit(heavy || crit, audioPan(defender.x), attacker?.combo ?? 1);
     this.spawnBurst(
       defender.x,
       defender.y,
       defender.z + 20,
-      heavy || crit ? 18 : 9,
+      heavy || crit ? 14 : 8,
       color,
       '#ffffff',
       heavy ? 135 : 85
     );
+    this.spawnSakugaEmbers(
+      defender.x,
+      defender.y,
+      defender.z + 20,
+      hitStyle,
+      heavy || crit ? 14 : 5,
+      heavy ? 145 : 85
+    );
     if (heavy || crit) {
-      this.spawnShockwave(defender.x, defender.y, 44, color);
+      this.spawnShockwave(defender.x, defender.y, 50, color);
+      this.spawnGroundTrench(defender.x, defender.y, heavy ? 74 : 54, hitStyle);
+      this.spawnSakugaBolts(defender.x, defender.y, defender.z + 22, hitStyle, crit ? 4 : 3, 120, crit ? 3.8 : 3.0);
       this.spawnCrack(defender.x, defender.y, 24 + Math.min(22, knockback * 0.3), heavy ? color : undefined);
-      this.spawnDebris(defender.x, defender.y, Math.max(4, defender.z + 8), crit ? 6 : 4);
-      if (heavy && crit) {
-        this.triggerImpactFrame(0.05, false, defender.x, defender.y, defender.z + 24);
+      this.spawnDebris(defender.x, defender.y, Math.max(4, defender.z + 8), crit ? 4 : 3);
+      if (heavy) {
+        this.ribbons.push({
+          x: defender.x,
+          y: defender.y,
+          z: defender.z + 22,
+          facing: dir as 1 | -1,
+          color: SAKUGA_PALETTES[hitStyle].mid,
+          core: SAKUGA_PALETTES[hitStyle].core,
+          life: 0.34,
+          maxLife: 0.34,
+          phase: Math.random() * 6,
+          style: hitStyle,
+          scale: crit ? 1.1 : 0.85,
+        });
+        this.triggerImpactFrame(crit ? 0.08 : 0.055, crit, defender.x, defender.y, defender.z + 22, hitStyle);
       }
     }
 
@@ -2903,8 +3177,36 @@ export class BattleEngine {
     for (let i = this.ribbons.length - 1; i >= 0; i--) {
       const r = this.ribbons[i];
       r.life -= dt;
-      r.x += r.facing * 120 * dt;
+      r.x += r.facing * 145 * dt;
       if (r.life <= 0) this.ribbons.splice(i, 1);
+    }
+    for (let i = this.hakiBolts.length - 1; i >= 0; i--) {
+      this.hakiBolts[i].life -= dt;
+      if (this.hakiBolts[i].life <= 0) this.hakiBolts.splice(i, 1);
+    }
+    for (let i = this.warpLinks.length - 1; i >= 0; i--) {
+      this.warpLinks[i].life -= dt;
+      if (this.warpLinks[i].life <= 0) this.warpLinks.splice(i, 1);
+    }
+    for (let i = this.embers.length - 1; i >= 0; i--) {
+      const e = this.embers[i];
+      e.life -= dt;
+      e.x += e.vx * dt;
+      e.y += e.vy * dt;
+      e.z += e.vz * dt;
+      if (e.shape === 'drop') e.vz -= 210 * dt;
+      else if (e.shape === 'flame') e.vz += 45 * dt;
+      else e.vz *= Math.pow(0.18, dt);
+      e.vx *= Math.pow(0.32, dt);
+      if (e.z < 0) e.z = 0;
+      if (e.life <= 0) this.embers.splice(i, 1);
+    }
+    for (let i = this.groundTrenches.length - 1; i >= 0; i--) {
+      const g = this.groundTrenches[i];
+      g.life -= dt;
+      const t = 1 - Math.max(0, g.life / g.maxLife);
+      g.radius = 12 + (g.maxRadius - 12) * Math.pow(t, 0.55);
+      if (g.life <= 0) this.groundTrenches.splice(i, 1);
     }
   }
 
@@ -3363,7 +3665,8 @@ export class BattleEngine {
     facing: 1 | -1,
     radius: number,
     color: string,
-    secondary: string
+    secondary: string,
+    style?: SakugaStyle
   ): void {
     this.slashEffects.push({
       x,
@@ -3373,9 +3676,10 @@ export class BattleEngine {
       radius,
       color,
       secondary,
-      life: 0.2,
-      maxLife: 0.2,
+      life: 0.24,
+      maxLife: 0.24,
       angle: (Math.random() - 0.5) * 0.9,
+      style,
     });
   }
 
@@ -3735,25 +4039,25 @@ export class BattleEngine {
       bctx.restore();
     }
 
-    // Tanjiro flowing Water / Sun Dragon pixel ribbons!
+    // Ink-outlined expanding ground shockwave trenches!
+    for (const g of this.groundTrenches) {
+      const gp = project(g.x, g.y, 0);
+      drawGroundTrench(bctx, gp.sx, gp.groundY, g.radius, g.outerColor, g.innerColor, Math.max(0, g.life / g.maxLife));
+    }
+
+    // Directional warp-streak trails linking origin -> destination of EVERY dash/teleport!
+    for (const w of this.warpLinks) {
+      const p0 = project(w.x0, w.y0, w.z0);
+      const p1 = project(w.x1, w.y1, w.z1);
+      drawWarpLink(bctx, p0.sx, p0.sy, p1.sx, p1.sy, w.color, w.core, Math.max(0, w.life / w.maxLife));
+    }
+
+    // ufotable Demon Slayer / Toei Wano elemental dragon ribbons!
     for (const r of this.ribbons) {
       const p = project(r.x, r.y, r.z);
-      const a = r.life / r.maxLife;
-      bctx.save();
-      bctx.globalAlpha = a;
-      const thickOuter = Math.max(2, Math.round(9 * a));
-      const thickCore = Math.max(1, Math.round(4 * a));
-      let prevX = p.sx;
-      let prevY = p.sy + Math.sin(this.elapsed * 18 + r.phase) * 14;
-      for (let s = 1; s <= 12; s++) {
-        const px = p.sx - r.facing * s * 8;
-        const py = p.sy + Math.sin(s * 0.7 + this.elapsed * 18 + r.phase) * 14;
-        drawPixelLine(bctx, prevX, prevY, px, py, thickOuter, r.color);
-        drawPixelLine(bctx, prevX, prevY, px, py, thickCore, r.core);
-        prevX = px;
-        prevY = py;
-      }
-      bctx.restore();
+      const a = Math.max(0, r.life / r.maxLife);
+      const st: SakugaStyle = r.style ?? (r.color === '#f97316' ? 'sun' : 'water');
+      drawUfotableRibbon(bctx, p.sx, p.sy, r.facing, st, r.phase, a, this.elapsed, r.scale ?? 1.0);
     }
 
     // Sukuna / Zoro delayed slash cut lines (crisp Bresenham diagonal slashes!)
@@ -3778,25 +4082,35 @@ export class BattleEngine {
     // Additive-glow Pixel Energy Beams!
     for (const b of this.beams) this.drawBeam(bctx, b);
 
-    // Tapered pixel-art crescent slash waves!
+    // Ink-edged multi-band Sakuga crescent slash waves!
     for (const s of this.slashEffects) {
       const p = project(s.x, s.y, s.z);
-      const t = s.life / s.maxLife;
-      bctx.save();
-      bctx.globalAlpha = t;
-      drawPixelSlashArc(
+      const t = Math.max(0, s.life / s.maxLife);
+      drawSakugaSlashWave(
         bctx,
         p.sx,
         p.sy,
-        s.radius * (1.25 - t * 0.25),
-        s.angle - Math.PI * 0.45,
-        s.angle + Math.PI * 0.45,
-        Math.max(2, 7 * t),
-        s.color,
-        s.secondary,
-        s.facing
+        s.radius,
+        s.angle - Math.PI * 0.48,
+        s.angle + Math.PI * 0.48,
+        7,
+        s.style ?? 'wind',
+        s.facing,
+        t
       );
-      bctx.restore();
+    }
+
+    // Conqueror's Haki & Elemental sky-splitting lightning arcs!
+    for (const b of this.hakiBolts) {
+      const p0 = project(b.x0, b.y0, b.z0);
+      const p1 = project(b.x1, b.y1, b.z1);
+      drawSakugaBolt(bctx, p0.sx, p0.sy, p1.sx, p1.sy, b.style, b.thickness, b.seed, Math.max(0, b.life / b.maxLife));
+    }
+
+    // Stylized Sakuga embers, water droplets, diamond sparks & Haki ink flecks!
+    for (const e of this.embers) {
+      const ep = project(e.x, e.y, e.z);
+      drawSakugaEmber(bctx, ep.sx, ep.sy, e, ep.scale);
     }
 
     // Crisp pixel particles + anime 4-point star impact sparks!
@@ -3950,26 +4264,19 @@ export class BattleEngine {
       bctx.restore();
     }
 
-    // 6. Hand-inked radial Sakuga Impact Frame spikes + high-contrast flash!
+    // 6. 2-Stage Demon Slayer / One Piece Wano Sakuga Impact Frame!
     if (this.impactFrameTimer > 0) {
-      bctx.save();
-      const ix = this.impactFrameX;
-      const iy = this.impactFrameY;
-      bctx.strokeStyle = this.impactFrameInvert ? '#000000' : '#ffffff';
-      bctx.fillStyle = this.impactFrameInvert ? '#000000' : '#ffffff';
-      for (let i = 0; i < 30; i++) {
-        const ang = (i / 30) * Math.PI * 2 + this.elapsed * 32;
-        const inner = 24 + (i % 4) * 14;
-        const outer = 520;
-        const halfW = i % 3 === 0 ? 0.048 : i % 2 === 0 ? 0.026 : 0.015;
-        bctx.beginPath();
-        bctx.moveTo(ix + Math.cos(ang - halfW) * inner, iy + Math.sin(ang - halfW) * inner);
-        bctx.lineTo(ix + Math.cos(ang) * outer, iy + Math.sin(ang) * outer);
-        bctx.lineTo(ix + Math.cos(ang + halfW) * inner, iy + Math.sin(ang + halfW) * inner);
-        bctx.closePath();
-        bctx.fill();
-      }
-      bctx.restore();
+      drawSakugaImpactFrame(
+        bctx,
+        VIRTUAL_W,
+        VIRTUAL_H,
+        this.impactFrameX,
+        this.impactFrameY,
+        this.impactFrameInvert,
+        this.impactFrameStyle,
+        this.elapsed,
+        Math.max(0, Math.min(1, this.impactFrameTimer / this.impactFrameMax))
+      );
     }
 
     const dw = this.canvas.width;
@@ -4298,21 +4605,16 @@ export class BattleEngine {
       ctx.restore();
     }
 
-    // Dynamic Sakuga pixel-art crescent slash/punch smear arc on attacks!
+    // Dynamic Sakuga ink-edged elemental crescent smear arc on attacks!
     if (f.alive && (f.pose === 'attack2' || f.pose === 'uppercut' || (f.pose === 'attack1' && atk1Swinging))) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const smearCol = f.transformed
-        ? f.def.transform.paletteOverride.aura ?? f.def.accentColor
-        : f.def.accentColor;
+      const fStyle = getFighterSakugaStyle(f.def.id, f.transformed);
       if (f.pose === 'uppercut') {
-        drawPixelSlashArc(ctx, p.sx + f.facing * 12 * p.scale, p.sy - 36 * p.scale, 24 * p.scale, -1.45, 0.25, 3.2 * p.scale, smearCol, '#ffffff', f.facing);
+        drawSakugaSlashWave(ctx, p.sx + f.facing * 12 * p.scale, p.sy - 34 * p.scale, 26 * p.scale, -1.5, 0.35, 5.2, fStyle, f.facing, 0.92);
       } else if (f.pose === 'attack1') {
-        drawPixelSlashArc(ctx, p.sx + f.facing * 10 * p.scale, p.sy - 32 * p.scale, 20 * p.scale, -0.75, 0.55, 2.4 * p.scale, smearCol, '#ffffff', f.facing);
+        drawSakugaSlashWave(ctx, p.sx + f.facing * 11 * p.scale, p.sy - 30 * p.scale, 22 * p.scale, -0.78, 0.58, 4.0, fStyle, f.facing, 0.85);
       } else {
-        drawPixelSlashArc(ctx, p.sx + f.facing * 11 * p.scale, p.sy - 34 * p.scale, 25 * p.scale, -0.95, 0.72, 3.2 * p.scale, smearCol, '#ffffff', f.facing);
+        drawSakugaSlashWave(ctx, p.sx + f.facing * 12 * p.scale, p.sy - 32 * p.scale, 29 * p.scale, -1.02, 0.78, 5.8, fStyle, f.facing, 0.95);
       }
-      ctx.restore();
     }
     // Pixel-stepped guard shield arc in front of defending fighter!
     if (f.alive && isGuarding) {
